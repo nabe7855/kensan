@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { daysUntilContest, formatPrepHeader, prepDay, todayISO } from "@/lib/prep";
+import { daysUntilContest, prepDay, todayISO } from "@/lib/prep";
 
 describe("daysUntilContest", () => {
   it("counts calendar days to the contest", () => {
@@ -19,12 +19,6 @@ describe("prepDay", () => {
 
   it("counts across month boundaries", () => {
     expect(prepDay("2027-01-10", "2027-03-06")).toBe(56);
-  });
-});
-
-describe("formatPrepHeader", () => {
-  it("matches the mockup format", () => {
-    expect(formatPrepHeader("2027-04-18", "2027-01-11", "2027-03-07")).toBe("D-42 | PREP DAY 56");
   });
 });
 

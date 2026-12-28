@@ -126,7 +126,14 @@ export function CheckinForm({ date, existing, lastWeightKg }: Props) {
   return (
     <form onSubmit={submit} className="flex flex-col gap-2">
       <label className="surface flex items-end justify-between px-4 pt-4 pb-3">
-        <span className="text-muted self-start text-sm">今朝の体重</span>
+        <span className="flex flex-col self-start">
+          <span className="text-muted text-sm">今朝の体重</span>
+          {lastWeightKg != null && weight === "" && (
+            <span className="text-ghost text-xs">
+              未記録・前回 <span className="num">{lastWeightKg.toFixed(1)}</span>kg
+            </span>
+          )}
+        </span>
         <span className="flex items-baseline gap-2">
           <input
             name="weight_kg"
@@ -134,7 +141,7 @@ export function CheckinForm({ date, existing, lastWeightKg }: Props) {
             autoComplete="off"
             value={weight}
             onChange={(e) => setWeight(e.target.value)}
-            placeholder={lastWeightKg?.toFixed(1) ?? "70.0"}
+            placeholder="—"
             aria-label="体重 (kg)"
             className="num text-accent placeholder:text-ghost w-48 bg-transparent text-right text-[80px] leading-none focus:outline-none"
           />

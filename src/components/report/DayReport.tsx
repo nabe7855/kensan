@@ -8,6 +8,7 @@ import { activeItems, isConcerning } from "@/lib/condition";
 import { displayAmount } from "@/lib/food-groups";
 import { dayTotals, mealMacros, mealOrder } from "@/lib/meal-plan";
 import { dayTypeFor, targetFor } from "@/lib/nutrition";
+import { workoutDuration } from "@/lib/duration";
 import { addDaysISO, todayISO } from "@/lib/prep";
 import { useCheckins } from "@/lib/queries/checkins";
 import { useDayMeals, useDayOverride, useTargets } from "@/lib/queries/nutrition";
@@ -178,10 +179,11 @@ export function DayReport({ date }: { date: string }) {
           <Section title="トレーニング" empty="トレーニングなし">
             {daySessions.length > 0
               ? daySessions.map((s) => {
-                  const minutes = s.ended_at
-                    ? Math.round(
-                        (new Date(s.ended_at).getTime() - new Date(s.started_at).getTime()) /
-                          60_000,
+                  const duration = s.ended_at
+                    ? workoutDuration(
+                        s.started_at,
+                        s.ended_at,
+                        s.sets.map((x) => x.done_at),
                       )
                     : null;
                   const working = s.sets.filter((x) => x.set_type !== "warmup").length;
@@ -193,7 +195,10 @@ export function DayReport({ date }: { date: string }) {
                         </span>
                         <span className="num text-muted text-sm">
                           {hm(s.started_at)}
-                          {minutes != null && ` ・ ${minutes}分`}
+                          {duration && ` ・ ${duration.minutes}分`}
+                          {duration?.adjusted && (
+                            <span className="text-ghost text-xs">（中断を除く）</span>
+                          )}
                         </span>
                       </div>
                       <p className="num text-muted text-sm">

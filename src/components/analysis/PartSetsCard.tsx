@@ -4,13 +4,14 @@ import { addDaysISO } from "@/lib/prep";
 import { jstMidnight, useSessions } from "@/lib/queries/training";
 import { partLabel } from "@/lib/sessions";
 import { cn } from "@/lib/utils";
-import { rangeStatus, SET_RANGES, weeklyPartSets } from "@/lib/weekly-sets";
+import { rangeStatus, SET_RANGES, weeklyPartSets, weeklySetTotals } from "@/lib/weekly-sets";
 
 /** This week's hard sets per body part against a range, with how many days each was trained. */
 export function PartSetsCard({ monday, today }: { monday: string; today: string }) {
   const thisWeek = useSessions(jstMidnight(monday), jstMidnight(addDaysISO(today, 1)));
   const lastWeek = useSessions(jstMidnight(addDaysISO(monday, -7)), jstMidnight(monday));
   const rows = weeklyPartSets(thisWeek.data ?? []);
+  const totals = weeklySetTotals(thisWeek.data ?? []);
   const last = new Map(weeklyPartSets(lastWeek.data ?? []).map((r) => [r.part, r.sets]));
 
   return (
@@ -77,6 +78,14 @@ export function PartSetsCard({ monday, today }: { monday: string; today: string 
             );
           })}
         </ul>
+      )}
+      {totals.total > 0 && (
+        <p className="border-border text-muted border-t pt-2 text-xs">
+          合計 <span className="num text-fg text-base">{totals.total}</span> セット
+          {totals.unassigned > 0 &&
+            `（部位 ${totals.total - totals.unassigned} ＋ 部位が未設定の種目 ${totals.unassigned}）`}
+          {totals.noReps > 0 && `・回数が未入力の ${totals.noReps} セットは含みません`}
+        </p>
       )}
       <p className="text-ghost text-xs leading-relaxed">
         ウォームアップ以外の回数を記録したセットを、その種目の主動筋の部位に数えています。目安は筋肥大でよく使われる週

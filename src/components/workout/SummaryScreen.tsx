@@ -110,7 +110,9 @@ export function SummaryScreen() {
     <div className="flex flex-col gap-3">
       <div>
         <h1 className="num text-5xl leading-tight">{summary.title} 完了</h1>
-        <p className="num text-muted text-xl">{summary.durationMin}分</p>
+        {summary.durationMin !== null && (
+          <p className="num text-muted text-xl">{summary.durationMin}分</p>
+        )}
       </div>
 
       <div className="grid grid-cols-[1.3fr_1fr_1fr] gap-2">

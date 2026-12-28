@@ -7,6 +7,7 @@ import { useAppData } from "@/components/providers/AppDataProvider";
 import { useSync } from "@/components/providers/SyncProvider";
 import { ExercisePicker } from "@/components/training/ExercisePicker";
 import { Button } from "@/components/ui/button";
+import { finishTime } from "@/lib/duration";
 import { kvSet } from "@/lib/offline/db";
 import { addDaysISO } from "@/lib/prep";
 import { useCheckins } from "@/lib/queries/checkins";
@@ -50,7 +51,7 @@ export const LAST_FINISHED_KEY = "lastFinishedWorkout";
 export type StoredSummary = {
   workoutId: string;
   title: string;
-  durationMin: number;
+  durationMin: number | null;
   volumeKg: number;
   setCount: number;
   prs: { name: string; weightKg: number; reps: number }[];
@@ -251,7 +252,12 @@ export function WorkoutScreen() {
       })),
     );
     // An edited workout keeps the time it originally ended.
-    const endedAt = workout.editing ? new Date(workout.editing.endedAt) : new Date();
+    const endedAt = workout.editing
+      ? new Date(workout.editing.endedAt)
+      : finishTime(
+          workout.exercises.flatMap((e) => e.sets.map((s) => s.doneAt)),
+          new Date(),
+        );
     const summary = summarize(workout, best, endedAt);
     const rows = toRows(workout, userId, prIndexes(workout, best), endedAt.toISOString());
     const stored: StoredSummary = {

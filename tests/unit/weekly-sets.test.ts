@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Session } from "@/lib/sessions";
-import { perKg, rangeStatus, SET_RANGES, weeklyPartSets } from "@/lib/weekly-sets";
+import { perKg, rangeStatus, SET_RANGES, weeklyPartSets, weeklySetTotals } from "@/lib/weekly-sets";
 
 const set = (groups: string[], setType = "normal", reps: number | null = 8) => ({
   id: groups.join() + setType,
@@ -58,5 +58,23 @@ describe("ranges", () => {
   it("gives protein per kg", () => {
     expect(perKg(180, 75)).toBe(2.4);
     expect(perKg(180, null)).toBeNull();
+  });
+});
+
+describe("weeklySetTotals", () => {
+  it("always adds up: body parts plus sets with no body part", () => {
+    const week = [
+      session("2026-10-12T09:00:00+09:00", [
+        set(["chest"]),
+        set(["back"]),
+        set([]),
+        set(["chest"], "warmup"),
+        set(["chest"], "normal", null),
+      ]),
+    ];
+    const totals = weeklySetTotals(week);
+    expect(totals).toEqual({ total: 3, unassigned: 1, noReps: 1 });
+    const parts = weeklyPartSets(week).reduce((s, p) => s + p.sets, 0);
+    expect(parts + totals.unassigned).toBe(totals.total);
   });
 });

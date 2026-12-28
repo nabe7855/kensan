@@ -165,14 +165,14 @@ export function PrepForm({ today, defaultStartKg, skipHref, initial, next }: Pro
           name="start_weight_kg"
           value={startKg}
           onChange={setStartKg}
-          placeholder="78.0"
+          placeholder="—"
         />
         <WeightCard
           label="目標体重"
           name="target_weight_kg"
           value={targetKg}
           onChange={setTargetKg}
-          placeholder="70.0"
+          placeholder="—"
         />
       </div>
 

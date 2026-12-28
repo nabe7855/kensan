@@ -22,10 +22,6 @@ export function prepDay(startDate: string, today: string): number {
   return differenceInCalendarDays(parseISO(today), parseISO(startDate)) + 1;
 }
 
-export function formatPrepHeader(contestDate: string, startDate: string, today: string): string {
-  return `D-${daysUntilContest(contestDate, today)} | PREP DAY ${prepDay(startDate, today)}`;
-}
-
 export const MIN_WEEKLY_RATE_PCT = 0.25;
 export const MAX_WEEKLY_RATE_PCT = 1.0;
 export const WEEKLY_RATE_STEP = 0.05;

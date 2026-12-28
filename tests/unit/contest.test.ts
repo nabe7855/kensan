@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { checklist, countdownLabel, nextContest, ownKey, sysKey } from "@/lib/contest";
+import {
+  checklist,
+  contestStatus,
+  countdownLabel,
+  nextContest,
+  ownKey,
+  sysKey,
+} from "@/lib/contest";
 
 const routines = [
   { id: "pose", title: "ポージング 30 分", days_before: 14, daily: true },
@@ -52,5 +59,37 @@ describe("contest helpers", () => {
     expect(countdownLabel("2026-11-01", "2026-10-18")).toBe("あと 14 日");
     expect(countdownLabel("2026-10-18", "2026-10-18")).toBe("今日");
     expect(countdownLabel("2026-10-01", "2026-10-18")).toBe("終了");
+  });
+});
+
+describe("contestStatus", () => {
+  const past = { id: "a", date: "2026-10-04" };
+  const next = { id: "b", date: "2027-04-18" };
+
+  it("never counts below zero: a contest that is over is finished", () => {
+    expect(contestStatus([past], "2026-10-04", "2026-10-26")).toEqual({
+      state: "finished",
+      contestId: "a",
+      date: "2026-10-04",
+      days: 0,
+    });
+    expect(contestStatus([], "2026-10-04", "2026-10-26").state).toBe("finished");
+  });
+
+  it("moves on to the next contest even while the old prep is still open", () => {
+    expect(contestStatus([past, next], "2026-10-04", "2026-10-26")).toMatchObject({
+      state: "upcoming",
+      contestId: "b",
+      days: 174,
+    });
+  });
+
+  it("counts the prep contest, the contest day as 0, and none as unset", () => {
+    expect(contestStatus([], "2026-10-27", "2026-10-26")).toMatchObject({
+      contestId: null,
+      days: 1,
+    });
+    expect(contestStatus([past], null, "2026-10-04")).toMatchObject({ state: "upcoming", days: 0 });
+    expect(contestStatus([], null, "2026-10-26")).toEqual({ state: "unset" });
   });
 });

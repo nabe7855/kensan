@@ -15,7 +15,7 @@ import { nutritionKeys, useTargets } from "@/lib/queries/nutrition";
 import { useWeekFacts } from "./useWeekFacts";
 
 const md = (d: string) => `${Number(d.slice(5, 7))}/${Number(d.slice(8))}`;
-const weekLabel = (start: string) => `${md(start)}〜${md(addDaysISO(start, 6))}`;
+const weekLabel = (start: string) => `${md(start)}（月）〜${md(addDaysISO(start, 6))}（日）`;
 
 async function requestCheckin(facts: CheckinFacts): Promise<AiCheckin> {
   const res = await fetch("/api/ai/checkin", {
@@ -67,8 +67,8 @@ export function CheckinScreen() {
       <div className="flex flex-col gap-1">
         <h1 className="text-xl font-bold">週の振り返り</h1>
         <p className="text-muted text-sm">
-          先週（<span className="num">{weekLabel(weekStart)}</span>
-          ）の記録を、週平均で AI が振り返ります
+          先週 <span className="num">{weekLabel(weekStart)}</span>
+          の記録を、週平均で AI が振り返ります
         </p>
       </div>
 
@@ -84,7 +84,7 @@ export function CheckinScreen() {
       ) : (
         <div className="surface flex flex-col gap-3 px-4 py-4">
           <p className="text-muted text-sm leading-relaxed">
-            体重・食事・トレーニング・コンディションの記録をまとめ、気づいた点と来週の提案を出します。
+            体重・食事・トレーニング・コンディションの記録をまとめ、気づいた点と翌週の提案を出します。
           </p>
           <Button onClick={() => void run()} disabled={!ready || busy || failed}>
             {busy ? "振り返り中…" : "先週を振り返る"}
@@ -146,7 +146,7 @@ function CheckinView({ checkin, compact = false }: { checkin: AiCheckin; compact
 
       {result.actions.length > 0 && (
         <section className="flex flex-col gap-2">
-          <h2 className="text-muted text-xs">来週の提案</h2>
+          <h2 className="text-muted text-xs">翌週の提案</h2>
           {result.actions.map((a, i) => (
             <div key={i} className="surface flex flex-col gap-1 px-4 py-3">
               <p className="text-sm leading-relaxed font-bold">{a.text}</p>
