@@ -34,9 +34,20 @@ export const DAILY_CHAT_LIMIT = 30;
 /** Spend per user per calendar month (UTC) before AI requests are refused. */
 export const MONTHLY_LIMIT_USD = 1;
 
-export function costUsd(model: AiModel, inputTokens: number, outputTokens: number): number {
+/** Prompt cache prices relative to plain input. */
+const CACHE_WRITE = 1.25;
+const CACHE_READ = 0.1;
+
+/** `inputTokens` excludes cached tokens, as the API reports it. */
+export function costUsd(
+  model: AiModel,
+  inputTokens: number,
+  outputTokens: number,
+  cache: { write?: number; read?: number } = {},
+): number {
   const p = PRICES[model];
-  return (inputTokens * p.input + outputTokens * p.output) / 1_000_000;
+  const input = inputTokens + (cache.write ?? 0) * CACHE_WRITE + (cache.read ?? 0) * CACHE_READ;
+  return (input * p.input + outputTokens * p.output) / 1_000_000;
 }
 
 /** First instant of the month containing `now`, in UTC, as an ISO timestamp. */

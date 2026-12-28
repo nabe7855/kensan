@@ -1,0 +1,580 @@
+import { mondayOf } from "@/lib/analysis";
+import { workoutDuration } from "@/lib/duration";
+import { muscleLabel } from "@/lib/muscles";
+import {
+  dayTypeFor,
+  macrosFor,
+  sumMacros,
+  targetFor,
+  type DayType,
+  type Macros,
+  type Target,
+} from "@/lib/nutrition";
+import { isRepPR } from "@/lib/plateau";
+import { addDaysISO } from "@/lib/prep";
+import { formatRest, setIntervals } from "@/lib/rest-timer";
+import { painLabel } from "@/lib/safety";
+import {
+  BODY_PARTS,
+  exercisesOf,
+  jstDate,
+  partLabel,
+  sessionParts,
+  type BodyPart,
+  type Session,
+  type SessionSet,
+} from "@/lib/sessions";
+import { estimated1RM, SET_TYPES } from "@/lib/strength";
+import { SET_RANGES, weeklyPartSets, weeklySetTotals } from "@/lib/weekly-sets";
+import { jstTime, mealTime, saltFromSodium, type MealFood } from "./daily";
+
+/*
+ * Turns stored records into what the coach reads. Every total, average and difference is
+ * worked out here, so the AI quotes numbers instead of calculating them. Missing values stay
+ * null or are listed as unrecorded; they never become 0.
+ */
+
+export type Period = { from: string; to: string };
+
+const r1 = (n: number) => Math.round(n * 10) / 10;
+const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
+const avg = (xs: number[]) => {
+  const m = mean(xs);
+  return m === null ? null : Math.round(m * 100) / 100;
+};
+const isHard = (s: { set_type: string; reps: number | null }) =>
+  s.set_type !== "warmup" && (s.reps ?? 0) > 0;
+const e1rm = (s: { weight_kg: number | null; reps: number | null }) =>
+  estimated1RM(s.weight_kg ?? 0, s.reps ?? 0);
+const volume = (sets: { set_type: string; weight_kg: number | null; reps: number | null }[]) =>
+  Math.round(sets.filter(isHard).reduce((v, s) => v + (s.weight_kg ?? 0) * s.reps!, 0));
+const bestE1rm = (
+  sets: { set_type: string; weight_kg: number | null; reps: number | null }[],
+): number | null => {
+  const best = Math.max(0, ...sets.filter(isHard).map(e1rm));
+  return best > 0 ? r1(best) : null;
+};
+
+export const daysIn = ({ from, to }: Period): string[] => {
+  const out: string[] = [];
+  for (let d = from; d <= to && out.length < 1000; d = addDaysISO(d, 1)) out.push(d);
+  return out;
+};
+
+export const partOfMuscles = (groups: string[] | undefined): BodyPart | null =>
+  BODY_PARTS.find((p) => (p.groups as readonly string[]).includes(groups?.[0] ?? ""))?.key ?? null;
+
+/** "80kg×8 RIR2 [限界]（間隔 2:30）"; missing values are named, not zeroed. */
+export function setLine(s: SessionSet, interval: number | null): string {
+  const w = s.weight_kg == null ? "重量未入力" : `${s.weight_kg}kg`;
+  const reps = s.reps == null ? "回数未入力" : `${s.reps}`;
+  const type =
+    s.set_type === "normal"
+      ? ""
+      : (SET_TYPES.find((t) => t.key === s.set_type)?.label ?? s.set_type);
+  return [
+    `${w}×${reps}`,
+    s.bodyweight_kg != null ? `(体重${s.bodyweight_kg}kg込み)` : "",
+    s.rir != null ? `RIR${s.rir}` : "",
+    type ? `[${type}]` : "",
+    interval != null ? `(前のセットから${formatRest(interval)})` : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
+export function workoutDetail(session: Session) {
+  const date = jstDate(session.started_at);
+  const duration = session.ended_at
+    ? workoutDuration(
+        session.started_at,
+        session.ended_at,
+        session.sets.map((s) => s.done_at),
+      )
+    : null;
+  return {
+    date,
+    start: jstTime(session.started_at),
+    minutes: duration?.minutes ?? null,
+    ...(duration?.adjusted ? { minutes_note: "長い中断を除いた時間" } : {}),
+    parts: sessionParts(session, BODY_PARTS.length).map(partLabel),
+    hard_sets: session.sets.filter(isHard).length,
+    volume_kg: volume(session.sets),
+    feel_1to4: {
+      pump: session.pump,
+      soreness: session.soreness,
+      joint_strain: session.joint,
+      load: session.load_feel,
+    },
+    pain: (session.pain_areas ?? []).map(painLabel),
+    exercises: exercisesOf(session).map((e) => {
+      const muscles = e.sets[0]?.exercise?.muscle_groups ?? [];
+      const intervals = setIntervals(e.sets.map((s) => s.done_at));
+      const part = partOfMuscles(muscles);
+      return {
+        name: e.name,
+        part: part ? partLabel(part) : "未設定",
+        hard_sets: e.sets.filter(isHard).length,
+        volume_kg: volume(e.sets),
+        best_e1rm_kg: bestE1rm(e.sets),
+        sets: e.sets.map((s, i) => setLine(s, intervals[i] ?? null)),
+      };
+    }),
+    link: `/report/${date}`,
+  };
+}
+
+/** One exercise over time: a row per day trained, plus the change across the period. */
+export function exerciseHistory(sessions: Session[], exerciseId: string, maxDays = 20) {
+  const days = [...sessions]
+    .sort((a, b) => a.started_at.localeCompare(b.started_at))
+    .flatMap((s) => {
+      const sets = exercisesOf(s).find((e) => e.exerciseId === exerciseId)?.sets;
+      if (!sets?.length) return [];
+      const intervals = setIntervals(sets.map((x) => x.done_at));
+      const hard = sets.filter(isHard);
+      const date = jstDate(s.started_at);
+      return [
+        {
+          date,
+          hard_sets: hard.length,
+          top_weight_kg: hard.length
+            ? Math.max(...hard.map((x) => x.weight_kg ?? 0)) || null
+            : null,
+          total_reps: hard.reduce((n, x) => n + x.reps!, 0),
+          volume_kg: volume(sets),
+          best_e1rm_kg: bestE1rm(sets),
+          sets: sets.map((x, i) => setLine(x, intervals[i] ?? null)),
+          link: `/report/${date}`,
+        },
+      ];
+    });
+  const first = days[0];
+  const last = days.at(-1);
+  const diff = (a: number | null | undefined, b: number | null | undefined) =>
+    a != null && b != null ? r1(b - a) : null;
+  return {
+    days_trained: days.length,
+    ...(days.length > maxDays ? { note: `新しい ${maxDays} 日分だけ表示` } : {}),
+    days: days.slice(-maxDays),
+    change_first_to_last:
+      first && last && first !== last
+        ? {
+            from: first.date,
+            to: last.date,
+            top_weight_kg: diff(first.top_weight_kg, last.top_weight_kg),
+            best_e1rm_kg: diff(first.best_e1rm_kg, last.best_e1rm_kg),
+            volume_kg: diff(first.volume_kg, last.volume_kg),
+            hard_sets: diff(first.hard_sets, last.hard_sets),
+          }
+        : null,
+  };
+}
+
+export function trainingSummary(sessions: Session[], period: Period) {
+  const inside = sessions.filter((s) => {
+    const d = jstDate(s.started_at);
+    return d >= period.from && d <= period.to;
+  });
+  const totals = weeklySetTotals(inside);
+  const hard = inside.flatMap((s) => s.sets).filter(isHard);
+  const prime = new Map<string, number>();
+  const assist = new Map<string, number>();
+  for (const s of hard) {
+    const [first, ...rest] = s.exercise?.muscle_groups ?? [];
+    if (first) prime.set(first, (prime.get(first) ?? 0) + 1);
+    for (const m of rest) assist.set(m, (assist.get(m) ?? 0) + 1);
+  }
+  const labels = (m: Map<string, number>) =>
+    Object.fromEntries([...m].map(([k, v]) => [muscleLabel(k), v]));
+  return {
+    period,
+    workouts: inside.length,
+    days_trained: new Set(inside.map((s) => jstDate(s.started_at))).size,
+    hard_sets_total: totals.total,
+    hard_sets_without_part: totals.unassigned,
+    sets_missing_reps: totals.noReps,
+    volume_kg: volume(hard),
+    parts: weeklyPartSets(inside).map((p) => ({
+      part: partLabel(p.part),
+      hard_sets: p.sets,
+      days: p.days,
+    })),
+    prime_muscle_sets: labels(prime),
+    assist_muscle_sets: labels(assist),
+  };
+}
+
+export function comparePeriods(sessions: Session[], a: Period, b: Period | null, today: string) {
+  const current = trainingSummary(sessions, a);
+  const before = b ? trainingSummary(sessions, b) : null;
+  return {
+    current: { ...current, in_progress: a.to >= today },
+    compared_with: before,
+    difference: before
+      ? {
+          workouts: current.workouts - before.workouts,
+          hard_sets_total: current.hard_sets_total - before.hard_sets_total,
+          volume_kg: current.volume_kg - before.volume_kg,
+          hard_sets_by_part: Object.fromEntries(
+            current.parts.map((p, i) => [p.part, p.hard_sets - before.parts[i]!.hard_sets]),
+          ),
+        }
+      : null,
+    general_weekly_range: Object.fromEntries(
+      BODY_PARTS.map((p) => [p.label, SET_RANGES[p.key].join("〜")]),
+    ),
+    link: "/analysis",
+  };
+}
+
+export type HistoryRow = {
+  exercise_id: string;
+  set_type: string;
+  weight_kg: number | null;
+  reps: number | null;
+  /** JST date of the workout. */
+  date: string;
+};
+
+/** Personal bests set within a period, judged against everything recorded before it. */
+export function personalRecords(
+  rows: HistoryRow[],
+  period: Period,
+  exercises: { id: string; name: string }[],
+) {
+  const lift = (r: HistoryRow) => ({ weightKg: r.weight_kg, reps: r.reps, setType: r.set_type });
+  const usable = rows.filter((r) => isHard(r) && (r.weight_kg ?? 0) > 0);
+  return exercises.map((ex) => {
+    const own = usable.filter((r) => r.exercise_id === ex.id);
+    const before = own.filter((r) => r.date < period.from);
+    const inside = own.filter((r) => r.date >= period.from && r.date <= period.to);
+    const top = (list: HistoryRow[], score: (r: HistoryRow) => number) =>
+      list.reduce<HistoryRow | null>((b, r) => (!b || score(r) > score(b) ? r : b), null);
+    const show = (r: HistoryRow | null) =>
+      r && { date: r.date, set: `${r.weight_kg}kg×${r.reps}`, e1rm_kg: r1(e1rm(r)) };
+    const bestNow = top(inside, e1rm);
+    const bestBefore = top(before, e1rm);
+    const heavyNow = top(inside, (r) => r.weight_kg!);
+    const heavyBefore = top(before, (r) => r.weight_kg!);
+    const repPr = inside.filter((r) => isRepPR(lift(r), before.map(lift)));
+    const updated: string[] = [];
+    if (bestNow && bestBefore && e1rm(bestNow) > e1rm(bestBefore) + 1e-9) updated.push("推定1RM");
+    if (heavyNow && heavyBefore && heavyNow.weight_kg! > heavyBefore.weight_kg!)
+      updated.push("最高重量");
+    if (repPr.length) updated.push("同じ重量以上での回数");
+    return {
+      name: ex.name,
+      status: !inside.length
+        ? "期間内に有効なセットなし"
+        : !before.length
+          ? "初めての記録（比べる過去なし）"
+          : updated.length
+            ? "自己ベスト更新"
+            : "更新なし",
+      updated,
+      best_in_period: show(bestNow),
+      best_before: show(bestBefore),
+      heaviest_in_period: show(heavyNow),
+      heaviest_before: show(heavyBefore),
+    };
+  });
+}
+
+export type MealRow = {
+  date: string;
+  eaten_at: string | null;
+  slot: string;
+  title: string | null;
+  items: { grams: number; food: MealFood }[];
+};
+
+const roundMacros = (m: Macros) => ({
+  kcal: Math.round(m.kcal),
+  protein_g: r1(m.protein_g),
+  fat_g: r1(m.fat_g),
+  carb_g: r1(m.carb_g),
+});
+
+export function mealReport(input: {
+  period: Period;
+  today: string;
+  meals: MealRow[];
+  targets: Target[];
+  trainedDates: Set<string>;
+  overrides: Map<string, DayType>;
+  detail: boolean;
+}) {
+  const eaten = input.meals.filter((m) => m.eaten_at !== null && m.items.length > 0);
+  const totals: { type: DayType; macros: Macros }[] = [];
+  const unrecorded: string[] = [];
+  const days = daysIn(input.period).flatMap((date) => {
+    const list = eaten
+      .filter((m) => m.date === date)
+      .sort((a, b) => a.eaten_at!.localeCompare(b.eaten_at!));
+    if (!list.length) {
+      if (date <= input.today) unrecorded.push(date);
+      return [];
+    }
+    const type = dayTypeFor(input.trainedDates.has(date), input.overrides.get(date) ?? null);
+    const items = list.flatMap((m) => m.items);
+    const total = sumMacros(items.map((i) => macrosFor(i.food, i.grams)));
+    totals.push({ type, macros: total });
+    const target = targetFor(input.targets, date, type);
+    const salted = items.filter((i) => i.food.sodium_mg != null);
+    return [
+      {
+        date,
+        ...(date === input.today ? { note: "今日はまだ途中" } : {}),
+        day_type: type === "train" ? "トレ日" : "オフ日",
+        meals_count: list.length,
+        total: roundMacros(total),
+        target_that_day: target ? roundMacros(target) : null,
+        difference_from_target: target
+          ? roundMacros({
+              kcal: total.kcal - target.kcal,
+              protein_g: total.protein_g - target.protein_g,
+              fat_g: total.fat_g - target.fat_g,
+              carb_g: total.carb_g - target.carb_g,
+            })
+          : null,
+        first_meal: mealTime(date, list[0]!.eaten_at!),
+        last_meal: mealTime(date, list.at(-1)!.eaten_at!),
+        ...(input.detail
+          ? {
+              salt_g: salted.length
+                ? r1(
+                    salted.reduce(
+                      (g, i) => g + saltFromSodium((i.food.sodium_mg! * i.grams) / 100),
+                      0,
+                    ),
+                  )
+                : null,
+              foods_without_salt_data: items.length - salted.length,
+              meals: list.map((m) => ({
+                at: mealTime(date, m.eaten_at!),
+                name: m.title ?? m.slot,
+                ...roundMacros(sumMacros(m.items.map((i) => macrosFor(i.food, i.grams)))),
+                foods: m.items.map((i) => `${i.food.name} ${r1(i.grams)}g`),
+              })),
+              link: `/report/${date}`,
+            }
+          : {}),
+      },
+    ];
+  });
+  // Today is unfinished, so it would drag the averages down.
+  const done = days.filter((d) => d.date !== input.today);
+  const average = (type: DayType | null) => {
+    const list = totals
+      .filter((_, i) => days[i]!.date !== input.today)
+      .filter((t) => type === null || t.type === type)
+      .map((t) => t.macros);
+    if (!list.length) return null;
+    const s = sumMacros(list);
+    return {
+      days: list.length,
+      ...roundMacros({
+        kcal: s.kcal / list.length,
+        protein_g: s.protein_g / list.length,
+        fat_g: s.fat_g / list.length,
+        carb_g: s.carb_g / list.length,
+      }),
+    };
+  };
+  return {
+    period: input.period,
+    days_recorded: days.length,
+    unrecorded_days: unrecorded,
+    average_of_finished_recorded_days: done.length
+      ? { all: average(null), train_days: average("train"), off_days: average("off") }
+      : null,
+    days,
+  };
+}
+
+export type ConditionRow = {
+  date: string;
+  weight_kg: number | null;
+  weighed_at: string | null;
+  hunger: number | null;
+  sleep: number | null;
+  mood: number | null;
+  energy: number | null;
+  libido: number | null;
+  bowel: string | null;
+  salt_level: string | null;
+  rhr: number | null;
+  temp_c: number | null;
+  pain_areas: string[];
+  note: string | null;
+};
+
+const BOWEL: Record<string, string> = { good: "良い", normal: "普通", bad: "悪い" };
+const SALT: Record<string, string> = { low: "少", normal: "普通", high: "多" };
+const SCORES = ["hunger", "sleep", "mood", "energy", "libido", "rhr"] as const;
+
+const conditionStats = (rows: ConditionRow[]) => {
+  const weights = rows.flatMap((r) => (r.weight_kg != null ? [r.weight_kg] : []));
+  return {
+    weight_avg_kg: avg(weights),
+    weight_days: weights.length,
+    ...Object.fromEntries(
+      SCORES.map((k) => [`${k}_avg`, avg(rows.flatMap((r) => (r[k] != null ? [r[k]] : [])))]),
+    ),
+  };
+};
+
+/** Daily rows for up to a month; longer periods come as weekly averages only. */
+export function conditionReport(rows: ConditionRow[], period: Period, today: string) {
+  const inside = rows
+    .filter((r) => r.date >= period.from && r.date <= period.to)
+    .sort((a, b) => a.date.localeCompare(b.date));
+  const all = daysIn(period).filter((d) => d <= today);
+  const seen = new Set(inside.map((r) => r.date));
+  const daily = all.length <= 31;
+  const weeks = [...new Set(inside.map((r) => mondayOf(r.date)))].map((monday) => ({
+    week: `${monday}〜${addDaysISO(monday, 6)}`,
+    ...conditionStats(inside.filter((r) => mondayOf(r.date) === monday)),
+  }));
+  return {
+    period,
+    days_recorded: inside.length,
+    ...(daily
+      ? { unrecorded_days: all.filter((d) => !seen.has(d)) }
+      : { unrecorded_days_count: all.filter((d) => !seen.has(d)).length }),
+    average: conditionStats(inside),
+    weekly_averages: weeks,
+    daily: daily
+      ? inside.map((r) => ({
+          date: r.date,
+          weight_kg: r.weight_kg,
+          weighed_at: r.weight_kg != null && r.weighed_at ? jstTime(r.weighed_at) : null,
+          hunger: r.hunger,
+          sleep: r.sleep,
+          mood: r.mood,
+          energy: r.energy,
+          libido: r.libido,
+          bowel: r.bowel ? (BOWEL[r.bowel] ?? r.bowel) : null,
+          previous_day_salt: r.salt_level ? (SALT[r.salt_level] ?? r.salt_level) : null,
+          resting_heart_rate: r.rhr,
+          temperature_c: r.temp_c,
+          pain: r.pain_areas.map(painLabel),
+          note: r.note?.slice(0, 200) ?? null,
+        }))
+      : "31 日を超えるため週平均のみ",
+    link: "/weight",
+  };
+}
+
+export function targetReport(targets: Target[], today: string, todayType: DayType) {
+  const of = (type: DayType) => {
+    const list = targets
+      .filter((t) => t.day_type === type)
+      .sort((a, b) => a.effective_from.localeCompare(b.effective_from));
+    const current = targetFor(targets, today, type);
+    const row = (t: Target, i: number) => {
+      const next = list[i + 1];
+      return {
+        from: t.effective_from,
+        until: next ? addDaysISO(next.effective_from, -1) : null,
+        ...roundMacros(t),
+      };
+    };
+    const all = list.map(row);
+    return {
+      current: current ? all[list.indexOf(current)]! : null,
+      scheduled: all.filter((t) => t.from > today),
+      past: all.filter((t) => t.until !== null && t.until < today).slice(-12),
+    };
+  };
+  return {
+    today,
+    today_is: todayType === "train" ? "トレ日" : "オフ日",
+    train_day: of("train"),
+    off_day: of("off"),
+    link: "/nutrition",
+  };
+}
+
+/** Training days next to that morning's sleep and energy. Shows a tendency, never a cause. */
+export function sleepAndTraining(sessions: Session[], rows: ConditionRow[], period: Period) {
+  const byDate = new Map(rows.map((r) => [r.date, r]));
+  const lastBest = new Map<string, number>();
+  const days: {
+    date: string;
+    sleep: number | null;
+    energy: number | null;
+    hard_sets: number;
+    volume_kg: number;
+    e1rm_change_pct: number | null;
+  }[] = [];
+  for (const s of [...sessions].sort((a, b) => a.started_at.localeCompare(b.started_at))) {
+    const changes: number[] = [];
+    for (const e of exercisesOf(s)) {
+      const best = bestE1rm(e.sets);
+      if (best === null) continue;
+      const prev = lastBest.get(e.exerciseId);
+      if (prev) changes.push(((best - prev) / prev) * 100);
+      lastBest.set(e.exerciseId, best);
+    }
+    const date = jstDate(s.started_at);
+    if (date < period.from || date > period.to) continue;
+    const c = byDate.get(date);
+    const change = mean(changes);
+    days.push({
+      date,
+      sleep: c?.sleep ?? null,
+      energy: c?.energy ?? null,
+      hard_sets: s.sets.filter(isHard).length,
+      volume_kg: volume(s.sets),
+      e1rm_change_pct: change === null ? null : r1(change),
+    });
+  }
+  const group = (label: string, test: (n: number) => boolean) => {
+    const list = days.filter((d) => d.sleep !== null && test(d.sleep));
+    return {
+      sleep: label,
+      workouts: list.length,
+      e1rm_change_pct_avg: avg(list.flatMap((d) => d.e1rm_change_pct ?? [])),
+      hard_sets_avg: avg(list.map((d) => d.hard_sets)),
+      energy_avg: avg(list.flatMap((d) => d.energy ?? [])),
+    };
+  };
+  const paired = days.filter((d) => d.sleep !== null && d.e1rm_change_pct !== null).length;
+  return {
+    period,
+    workouts: days.length,
+    workouts_with_sleep_record: days.filter((d) => d.sleep !== null).length,
+    comparable_workouts: paired,
+    enough_to_see_a_tendency: paired >= 10,
+    groups: [
+      group("1〜2（悪い）", (n) => n <= 2),
+      group("3（普通）", (n) => n === 3),
+      group("4〜5（良い）", (n) => n >= 4),
+    ],
+    days: days.slice(-30),
+    e1rm_change_meaning: "同じ種目の前回と比べた推定1RMの変化（%）の、その日の種目平均",
+  };
+}
+
+const plain = (s: string) =>
+  s
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/[\s・･\-‐ー－()（）]/g, "");
+
+/** Exercises whose name fits what the user said; exact first, then partial. */
+export function matchExercises<T extends { name_ja: string; name_en: string | null }>(
+  list: T[],
+  query: string,
+): T[] {
+  const q = plain(query);
+  if (!q) return [];
+  const names = (e: T) => [e.name_ja, e.name_en ?? ""].map(plain).filter(Boolean);
+  const exact = list.filter((e) => names(e).includes(q));
+  if (exact.length) return exact;
+  return list.filter((e) =>
+    names(e).some((n) => n.includes(q) || (n.length >= 3 && q.includes(n))),
+  );
+}

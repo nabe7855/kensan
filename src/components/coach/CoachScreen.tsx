@@ -4,27 +4,18 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Send } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { useWeekFacts } from "@/components/checkin/useWeekFacts";
 import { useAppData } from "@/components/providers/AppDataProvider";
 import { useSync } from "@/components/providers/SyncProvider";
 import { Button } from "@/components/ui/button";
-import type { CheckinFacts } from "@/lib/ai/checkin";
-import type { CoachProfile } from "@/lib/ai/coach";
-import type { DayFact } from "@/lib/ai/daily";
-import { MAX_MESSAGE_CHARS, STARTERS } from "@/lib/ai/coach";
-import { addDaysISO, todayISO } from "@/lib/prep";
+import { linkParts, MAX_MESSAGE_CHARS, splitSources, STARTERS } from "@/lib/ai/coach";
 import { messagesKey, useAiMessages, type AiMessage } from "@/lib/queries/ai";
-import { cn } from "@/lib/utils";
-import { useCoachProfile } from "./useCoachProfile";
-import { useDailyFacts } from "./useDailyFacts";
+import { useMissingProfile } from "./useMissingProfile";
 
-type Context = { facts: CheckinFacts; days: DayFact[]; profile: CoachProfile };
-
-async function ask(message: string, context: Context): Promise<AiMessage[]> {
+async function ask(message: string): Promise<AiMessage[]> {
   const res = await fetch("/api/ai/chat", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ message, ...context }),
+    body: JSON.stringify({ message }),
   });
   const json = (await res.json().catch(() => null)) as {
     messages?: AiMessage[];
@@ -34,20 +25,13 @@ async function ask(message: string, context: Context): Promise<AiMessage[]> {
   return json.messages;
 }
 
-/** Chat with the AI coach, who sees the last week's averages and two weeks of daily rows. */
+/** Chat with the AI coach, which looks up the records each question needs on the server. */
 export function CoachScreen() {
   const { aiEnabled, userId } = useAppData();
-  const { write } = useSync();
+  const { write, pending: unsent, retry } = useSync();
   const queryClient = useQueryClient();
   const messages = useAiMessages();
-  const week = useWeekFacts(addDaysISO(todayISO(), -6));
-  const daily = useDailyFacts();
-  const body = useCoachProfile(week.facts?.weight.avg ?? null);
-  const ready = week.ready && daily.ready && body.ready;
-  const context =
-    week.facts && daily.days && body.profile
-      ? { facts: week.facts, days: daily.days, profile: body.profile }
-      : null;
+  const missingProfile = useMissingProfile();
   const [text, setText] = useState("");
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -60,13 +44,15 @@ export function CoachScreen() {
 
   async function send(message: string) {
     const m = message.trim();
-    if (!m || !context || pending) return;
+    if (!m || pending) return;
     if (!navigator.onLine) return setError("相談には通信が必要です");
     setError(null);
     setPending(m);
     setText("");
     try {
-      const added = await ask(m, context);
+      // The coach reads saved records, so send anything still on this device first.
+      if (unsent > 0) await retry();
+      const added = await ask(m);
       queryClient.setQueryData<AiMessage[]>(messagesKey, (l = []) => [...l, ...added]);
     } catch (e) {
       setText(m);
@@ -107,16 +93,23 @@ export function CoachScreen() {
         )}
       </div>
       <p className="text-muted text-xs leading-relaxed">
-        直近 7 日の平均と 14 日分の日ごとの記録を踏まえて答えます。AI
+        質問に必要な記録（トレ・食事・体調・目標・大会）を調べて答えます。AI
         の回答です。体調や痛みの不安は専門家に相談してください。
       </p>
-      {body.profile && (body.profile.age === null || body.profile.height_cm === null) && (
+      {missingProfile && (
         <Link
           href="/settings"
           className="text-muted flex min-h-12 items-center text-xs underline underline-offset-4"
         >
           設定で身長と生まれ年を入れると、基礎代謝の目安も踏まえて答えます
         </Link>
+      )}
+
+      {unsent > 0 && (
+        <p className="text-muted text-xs">
+          未送信の記録が <span className="num">{unsent}</span>{" "}
+          件あります。送信できるまで、その分は回答に入りません
+        </p>
       )}
 
       {messages.isError && <p className="text-warn text-sm">会話を読み込めませんでした</p>}
@@ -128,7 +121,7 @@ export function CoachScreen() {
         {pending && (
           <>
             <Bubble role="user" content={pending} />
-            <p className="text-muted px-1 text-sm">考え中…</p>
+            <p className="text-muted px-1 text-sm">記録を調べています…</p>
           </>
         )}
         {list.length === 0 && !pending && (
@@ -138,7 +131,6 @@ export function CoachScreen() {
               <button
                 key={s}
                 type="button"
-                disabled={!ready}
                 onClick={() => void send(s)}
                 className="surface min-h-12 px-4 py-3 text-left text-sm active:opacity-90 disabled:opacity-50"
               >
@@ -172,7 +164,7 @@ export function CoachScreen() {
           type="submit"
           size="icon"
           aria-label="送る"
-          disabled={!ready || !!pending || !text.trim()}
+          disabled={!!pending || !text.trim()}
           className="shrink-0"
         >
           <Send aria-hidden className="size-5" />
@@ -183,14 +175,36 @@ export function CoachScreen() {
 }
 
 function Bubble({ role, content }: { role: "user" | "assistant"; content: string }) {
+  if (role === "user") {
+    return (
+      <div className="bg-card border-border max-w-[88%] self-end rounded-lg border px-4 py-3 text-sm leading-relaxed whitespace-pre-wrap">
+        {content}
+      </div>
+    );
+  }
+  const { text, sources } = splitSources(content);
   return (
-    <div
-      className={cn(
-        "max-w-[88%] rounded-lg px-4 py-3 text-sm leading-relaxed whitespace-pre-wrap",
-        role === "user" ? "bg-card border-border self-end border" : "surface self-start",
+    <div className="surface flex max-w-[88%] flex-col gap-2 self-start rounded-lg px-4 py-3">
+      <p className="text-sm leading-relaxed whitespace-pre-wrap">
+        {linkParts(text).map((p, i) =>
+          p.href ? (
+            <Link
+              key={i}
+              href={p.href}
+              className="text-accent -my-2 inline-block py-2 underline underline-offset-4"
+            >
+              {p.text}
+            </Link>
+          ) : (
+            p.text
+          ),
+        )}
+      </p>
+      {sources && (
+        <p className="border-border text-ghost border-t pt-2 text-xs leading-relaxed">
+          参照した記録：{sources}
+        </p>
       )}
-    >
-      {content}
     </div>
   );
 }
