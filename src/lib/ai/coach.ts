@@ -9,13 +9,48 @@ export const MAX_MESSAGE_CHARS = 1000;
 /** How many earlier messages the coach sees. Older ones stay in the log but cost nothing. */
 export const HISTORY_TURNS = 12;
 
+const SOURCE_PREFIX = "参照した記録：";
+
+/** The stored reply: the answer, then a last line the app adds naming what was looked up. */
+export function withSources(text: string, sources: string[]): string {
+  const clean = splitSources(text).text;
+  return sources.length ? `${clean}\n\n${SOURCE_PREFIX}${sources.join("、")}` : clean;
+}
+
+export function splitSources(content: string): { text: string; sources: string | null } {
+  const i = content.lastIndexOf(`\n${SOURCE_PREFIX}`);
+  if (i < 0) return { text: content, sources: null };
+  return {
+    text: content.slice(0, i).trimEnd(),
+    sources: content.slice(i + 1 + SOURCE_PREFIX.length).trim(),
+  };
+}
+
+const SCREEN =
+  /^\/(report\/\d{4}-\d{2}-\d{2}|analysis|weight|nutrition|training|condition|contest|plan|settings)$/;
+
+/** Splits a reply into text and links. Only links to this app's own screens stay links. */
+export function linkParts(text: string): { text: string; href?: string }[] {
+  const out: { text: string; href?: string }[] = [];
+  let at = 0;
+  for (const m of text.matchAll(/\[([^\]\n]+)\]\(([^)\s]+)\)/g)) {
+    if (m.index > at) out.push({ text: text.slice(at, m.index) });
+    out.push(SCREEN.test(m[2]!) ? { text: m[1]!, href: m[2]! } : { text: m[1]! });
+    at = m.index + m[0].length;
+  }
+  if (at < text.length) out.push({ text: text.slice(at) });
+  return out;
+}
+
 /**
  * Earlier messages as API turns: starting with the user and alternating. A question whose
  * answer failed is folded into the next question instead of breaking the order.
  */
 export function toTurns(rows: ChatRow[]): ChatRow[] {
   const turns: ChatRow[] = [];
-  for (const r of rows) {
+  for (const row of rows) {
+    // The app's own line must not teach the AI to write one itself.
+    const r = row.role === "assistant" ? { ...row, content: splitSources(row.content).text } : row;
     const last = turns.at(-1);
     if (!last) {
       if (r.role === "user") turns.push({ ...r });
@@ -32,10 +67,10 @@ export function toTurns(rows: ChatRow[]): ChatRow[] {
 
 /** First questions to offer on an empty conversation. */
 export const STARTERS = [
-  "今週の食事で気をつけることは？",
-  "体重が落ちにくくなった気がする",
-  "トレーニングの量はこのままでいい？",
-  "疲れが抜けにくいときはどうする？",
+  "前回の背中トレの内容を教えて",
+  "今週と先週の部位別セット数を比べて",
+  "昨日の食事で気をつけることは？",
+  "最近の睡眠とトレーニングの関係は？",
 ];
 
 /**

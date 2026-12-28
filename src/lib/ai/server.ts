@@ -1,6 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import type { Usage } from "./coach-loop";
 import { costUsd, MONTHLY_LIMIT_USD, monthStartISO, type AiFeature, type AiModel } from "./cost";
 
 export const fail = (status: number, message: string) =>
@@ -42,15 +43,23 @@ export async function logUsage(
   { supabase, userId }: AiContext,
   feature: AiFeature,
   model: AiModel,
-  usage: { input_tokens: number; output_tokens: number },
+  usage: Usage | Usage[],
 ) {
+  // One row per question: the daily limit counts rows, and a question can take several requests.
+  const list = Array.isArray(usage) ? usage : [usage];
+  if (!list.length) return;
+  const sum = (key: keyof Usage) => list.reduce((n, u) => n + (u[key] ?? 0), 0);
+  const cache = {
+    write: sum("cache_creation_input_tokens"),
+    read: sum("cache_read_input_tokens"),
+  };
   await supabase.from("ai_usage").insert({
     user_id: userId,
     feature,
     model,
-    input_tokens: usage.input_tokens,
-    output_tokens: usage.output_tokens,
-    cost_usd: costUsd(model, usage.input_tokens, usage.output_tokens),
+    input_tokens: sum("input_tokens") + cache.write + cache.read,
+    output_tokens: sum("output_tokens"),
+    cost_usd: costUsd(model, sum("input_tokens"), sum("output_tokens"), cache),
   });
 }
 
