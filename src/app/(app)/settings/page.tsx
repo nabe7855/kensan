@@ -8,7 +8,8 @@ import { ProfileForm } from "@/components/settings/ProfileForm";
 import { TrainingSettings } from "@/components/settings/TrainingSettings";
 import { ConfirmSubmit } from "@/components/ui/confirm-submit";
 import { Button } from "@/components/ui/button";
-import { daysUntilContest, todayISO } from "@/lib/prep";
+import { countdownLabel } from "@/lib/contest";
+import { todayISO } from "@/lib/prep";
 import { getCurrentProfile } from "@/lib/profile";
 import { endPrep } from "./actions";
 
@@ -67,8 +68,8 @@ export default async function SettingsPage() {
             <div className="surface px-4 py-4">
               <p className="text-base font-bold">{prep.contest_name}</p>
               <p className="num text-muted mt-1 text-sm">
-                {prep.contest_date.replaceAll("-", ".")}　D-
-                {daysUntilContest(prep.contest_date, todayISO())}
+                {prep.contest_date.replaceAll("-", ".")}　
+                {countdownLabel(prep.contest_date, todayISO())}
               </p>
               <p className="num mt-2 text-sm">
                 {prep.start_weight_kg.toFixed(1)} → {prep.target_weight_kg.toFixed(1)} kg

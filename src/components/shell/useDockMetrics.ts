@@ -3,12 +3,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { useAppData } from "@/components/providers/AppDataProvider";
 import { dailyWellness } from "@/lib/condition";
-import { nextContest } from "@/lib/contest";
+import { contestStatus } from "@/lib/contest";
 import { conditionLabel } from "@/lib/gauge";
 import { dayTotals } from "@/lib/meal-plan";
 import { dayTypeFor, targetFor } from "@/lib/nutrition";
 import { kvGet } from "@/lib/offline/db";
-import { addDaysISO, daysUntilContest, todayISO } from "@/lib/prep";
+import { addDaysISO, todayISO } from "@/lib/prep";
 import { useCheckins } from "@/lib/queries/checkins";
 import { useContests } from "@/lib/queries/contests";
 import { useDayMeals, useDayOverride, useTargets } from "@/lib/queries/nutrition";
@@ -103,15 +103,25 @@ export function useDockMetrics(page: DockPage | null): DockMetrics | null {
 
     switch (page) {
       case "/home": {
-        const next = nextContest(contests.data ?? [], today);
-        const contestDate = next?.date ?? prep?.contest_date ?? null;
-        const left = contestDate !== null ? daysUntilContest(contestDate, today) : null;
+        const contest = contestStatus(contests.data ?? [], prep?.contest_date, today);
         return {
           left: {
             label: "大会まで",
-            value: left !== null && left >= 0 ? `あと${left}` : "未設定",
-            unit: left !== null && left >= 0 ? "日" : undefined,
-            href: next ? `/contest/${next.id}` : prep ? "/plan" : "/contest",
+            value:
+              contest.state === "upcoming"
+                ? `あと${contest.days}`
+                : contest.state === "finished"
+                  ? "終了"
+                  : "未設定",
+            unit: contest.state === "upcoming" ? "日" : undefined,
+            href:
+              contest.state === "unset"
+                ? "/contest"
+                : contest.contestId
+                  ? `/contest/${contest.contestId}`
+                  : contest.state === "upcoming"
+                    ? "/plan"
+                    : "/contest",
           },
           hero: condition,
           right: protein,

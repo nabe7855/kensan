@@ -58,7 +58,11 @@ export const CheckinFactsSchema = z.object({
 export type CheckinFacts = z.infer<typeof CheckinFactsSchema>;
 
 export const CheckinResultSchema = z.object({
-  summary: z.string().describe("先週の全体像を 2〜3 文で。数字は facts にあるものだけを使う"),
+  summary: z
+    .string()
+    .describe(
+      "対象の週の全体像を 2〜3 文で。「先週」「今週」ではなく「この週」と書く。数字は facts にあるものだけを使う",
+    ),
   points: z
     .array(
       z.object({
@@ -70,11 +74,11 @@ export const CheckinResultSchema = z.object({
   actions: z
     .array(
       z.object({
-        text: z.string().describe("来週やること。具体的に 1 文"),
+        text: z.string().describe("翌週やること。具体的に 1 文"),
         reason: z.string().describe("そう提案する根拠を facts から 1 文"),
       }),
     )
-    .describe("来週の提案。最大 3 つ"),
+    .describe("翌週の提案。最大 3 つ"),
   adjustment_note: z
     .string()
     .nullable()
@@ -145,15 +149,17 @@ export function buildCheckinFacts(input: CheckinInput): CheckinFacts {
   return {
     week_start: weekStart,
     phase: input.phase,
-    prep: input.prep
-      ? {
-          days_to_contest: Math.round(
-            (Date.parse(input.prep.contestDate) - Date.parse(addDaysISO(weekStart, 6))) /
-              86_400_000,
-          ),
-          target_loss_pct_per_week: input.prep.weeklyRatePct,
-        }
-      : null,
+    prep:
+      // A contest that is over is no longer something to count down to.
+      input.prep && input.prep.contestDate >= weekStart
+        ? {
+            days_to_contest: Math.round(
+              (Date.parse(input.prep.contestDate) - Date.parse(addDaysISO(weekStart, 6))) /
+                86_400_000,
+            ),
+            target_loss_pct_per_week: input.prep.weeklyRatePct,
+          }
+        : null,
     weight: {
       avg: wAvg,
       prev_avg: pwAvg,

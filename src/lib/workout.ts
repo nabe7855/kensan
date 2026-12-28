@@ -1,3 +1,4 @@
+import { workoutDuration } from "./duration";
 import { detectPRs, totalVolume, workingSetCount, type LoggedSet, type SetType } from "./strength";
 
 export const DEFAULT_REST_SEC = 90;
@@ -94,7 +95,8 @@ export function loggedSets(w: ActiveWorkout): (LoggedSet & { draft: DraftSet; se
 }
 
 export type WorkoutSummary = {
-  durationMin: number;
+  /** Without interruptions; null when it can't be told. */
+  durationMin: number | null;
   volumeKg: number;
   setCount: number;
   prs: { exerciseId: string; weightKg: number; reps: number }[];
@@ -107,10 +109,12 @@ export function summarize(
 ): WorkoutSummary {
   const sets = loggedSets(w);
   return {
-    durationMin: Math.max(
-      1,
-      Math.round((endedAt.getTime() - new Date(w.startedAt).getTime()) / 60_000),
-    ),
+    durationMin:
+      workoutDuration(
+        w.startedAt,
+        endedAt.toISOString(),
+        sets.map((s) => s.draft.doneAt),
+      )?.minutes ?? null,
     volumeKg: Math.round(totalVolume(sets)),
     setCount: workingSetCount(sets),
     prs: detectPRs(sets, previousBest).map((i) => ({

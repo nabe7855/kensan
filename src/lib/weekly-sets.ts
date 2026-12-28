@@ -14,6 +14,31 @@ export type PartWeek = { part: BodyPart; sets: number; days: number };
 
 const hard = (s: Session["sets"][number]) => s.set_type !== "warmup" && (s.reps ?? 0) > 0;
 
+const partOf = (s: Session["sets"][number]) =>
+  BODY_PARTS.find((p) =>
+    (p.groups as readonly string[]).includes(s.exercise?.muscle_groups[0] ?? ""),
+  )?.key;
+
+export type SetTotals = {
+  /** Every hard set. Always equals the body parts plus `unassigned`. */
+  total: number;
+  /** Hard sets of exercises with no body part set. */
+  unassigned: number;
+  /** Sets ticked off without reps: not counted anywhere. */
+  noReps: number;
+};
+
+/** One total for the week, so it always adds up with the sets shown per body part. */
+export function weeklySetTotals(sessions: Session[]): SetTotals {
+  const working = sessions.flatMap((s) => s.sets).filter((s) => s.set_type !== "warmup");
+  const counted = working.filter(hard);
+  return {
+    total: counted.length,
+    unassigned: counted.filter((s) => !partOf(s)).length,
+    noReps: working.length - counted.length,
+  };
+}
+
 /** Hard sets (working sets with reps) and training days per body part, by prime mover. */
 export function weeklyPartSets(sessions: Session[]): PartWeek[] {
   const sets = new Map<BodyPart, number>();
@@ -22,8 +47,7 @@ export function weeklyPartSets(sessions: Session[]): PartWeek[] {
     const day = jstDate(session.started_at);
     for (const s of session.sets) {
       if (!hard(s)) continue;
-      const prime = s.exercise?.muscle_groups[0] ?? "";
-      const part = BODY_PARTS.find((p) => (p.groups as readonly string[]).includes(prime))?.key;
+      const part = partOf(s);
       if (!part) continue;
       sets.set(part, (sets.get(part) ?? 0) + 1);
       days.set(part, (days.get(part) ?? new Set()).add(day));

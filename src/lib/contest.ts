@@ -146,6 +146,34 @@ export function nextContest<T extends { date: string }>(contests: T[], today: st
   );
 }
 
+export type ContestStatus =
+  | { state: "upcoming" | "finished"; contestId: string | null; date: string; days: number }
+  | { state: "unset" };
+
+/**
+ * The one answer to "which contest are we counting to": the nearest one ahead from the contest
+ * list or the prep, else the latest one that is over, else none. Every countdown reads this.
+ */
+export function contestStatus(
+  contests: { id: string; date: string }[],
+  prepContestDate: string | null | undefined,
+  today: string,
+): ContestStatus {
+  const all: { id: string | null; date: string }[] = [...contests];
+  if (prepContestDate && !contests.some((c) => c.date === prepContestDate))
+    all.push({ id: null, date: prepContestDate });
+  const hit =
+    nextContest(all, today) ?? all.sort((a, b) => b.date.localeCompare(a.date))[0] ?? null;
+  if (!hit) return { state: "unset" };
+  const days = daysUntilContest(hit.date, today);
+  return {
+    state: days >= 0 ? "upcoming" : "finished",
+    contestId: hit.id,
+    date: hit.date,
+    days: Math.max(0, days),
+  };
+}
+
 /** "あと 23 日" / "今日" / "終了". */
 export function countdownLabel(date: string, today: string): string {
   const d = daysUntilContest(date, today);

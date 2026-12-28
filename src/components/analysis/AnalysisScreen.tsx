@@ -7,6 +7,8 @@ import { weightChartPoints } from "@/lib/home";
 import { addDaysISO, todayISO } from "@/lib/prep";
 import { useWeeklyReports, useWeeklyVolume } from "@/lib/queries/analysis";
 import { useCheckins } from "@/lib/queries/checkins";
+import { jstMidnight, useSessions } from "@/lib/queries/training";
+import { weeklySetTotals } from "@/lib/weekly-sets";
 import { BodyHeatmap } from "./BodyHeatmap";
 import { ConditionHeatmap } from "./ConditionHeatmap";
 import { PartSetsCard } from "./PartSetsCard";
@@ -32,6 +34,8 @@ export function AnalysisScreen() {
   const checkins = useCheckins(addDaysISO(today, -(WEEKS * 7 + 6)), today);
   const volume = useWeeklyVolume(thisMonday);
   const reports = useWeeklyReports(addDaysISO(thisMonday, -7));
+
+  const sessions = useSessions(jstMidnight(thisMonday), jstMidnight(addDaysISO(today, 1)));
 
   const entries = (checkins.data ?? [])
     .filter((c) => c.weight_kg != null)
@@ -73,11 +77,18 @@ export function AnalysisScreen() {
       <section className="surface px-3 py-4">
         <h2 className="text-muted mb-2 text-xs">今週の筋群別セット数（ウォームアップ除く）</h2>
         <BodyHeatmap sets={volume.data ?? {}} />
+        <p className="text-ghost mt-2 text-xs leading-relaxed">
+          1
+          セットを主動筋と補助で使う筋肉のそれぞれに数えるため、足した数は合計セット数より多くなります。
+        </p>
       </section>
 
       {thisWeek && (
         <section className="surface grid grid-cols-3 gap-3 px-4 py-3">
-          <Stat label="今週のセット" value={String(thisWeek.total_sets)} />
+          <Stat
+            label="今週のハードセット"
+            value={sessions.data ? String(weeklySetTotals(sessions.data).total) : "—"}
+          />
           <Stat
             label="平均 kcal"
             value={

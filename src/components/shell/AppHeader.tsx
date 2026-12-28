@@ -5,7 +5,9 @@ import Link from "next/link";
 import { useState } from "react";
 import { useAppData } from "@/components/providers/AppDataProvider";
 import { useSync } from "@/components/providers/SyncProvider";
-import { daysUntilContest, prepDay, todayISO } from "@/lib/prep";
+import { contestStatus } from "@/lib/contest";
+import { prepDay, todayISO } from "@/lib/prep";
+import { useContests } from "@/lib/queries/contests";
 import { cn } from "@/lib/utils";
 import { PendingSheet } from "./PendingSheet";
 
@@ -14,6 +16,11 @@ export function AppHeader() {
   const { pending, failed } = useSync();
   const [open, setOpen] = useState(false);
   const today = todayISO();
+  const contests = useContests();
+  const contest = contestStatus(contests.data ?? [], prep?.contest_date, today);
+  // Until the list is in, a finished prep can't tell whether another contest is ahead.
+  const finished = contest.state === "finished" && !contests.isPending;
+  const inPrep = !!prep && prep.contest_date >= today;
 
   return (
     <header className="border-border bg-bg/95 sticky top-0 z-30 border-b pt-[env(safe-area-inset-top)]">
@@ -35,9 +42,10 @@ export function AppHeader() {
           )}
         </span>
         <p className="label-en num text-fg/80 flex items-center justify-center gap-3 text-sm">
-          {prep && (
+          {contest.state === "upcoming" && <span>D-{contest.days}</span>}
+          {finished && <span className="text-muted">大会終了</span>}
+          {inPrep && (
             <>
-              <span>D-{daysUntilContest(prep.contest_date, today)}</span>
               <span aria-hidden className="text-ghost">
                 |
               </span>
