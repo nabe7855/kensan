@@ -204,6 +204,16 @@ export function recordsFor(supabase: Supabase, userId: string) {
           .order("date"),
       ),
 
+    /** The person's pre-contest routine items, shared by every contest. */
+    contestRoutines: () =>
+      one<{ title: string; days_before: number; daily: boolean }[]>(
+        supabase
+          .from("contest_routines")
+          .select("title, days_before, daily")
+          .eq("user_id", userId)
+          .order("days_before", { ascending: false }),
+      ),
+
     seasonPhases: () =>
       one<SeasonPhaseRow[]>(
         supabase

@@ -20,11 +20,20 @@ import {
   type TargetRow,
   type WorkoutProposal,
 } from "@/lib/ai/proposals";
-import { NO_DETAILS, type Contest, type ContestBase } from "@/lib/contest";
+import {
+  CONTEST_CHANGE_KEYS,
+  noteText,
+  routinePayload,
+  type ContestChangeProposal,
+  type NoteProposal,
+  type RoutineProposal,
+} from "@/lib/ai/proposals-more";
+import { NO_DETAILS, type Contest, type ContestBase, type Routine } from "@/lib/contest";
 import { mealLogId, type Target } from "@/lib/nutrition";
 import { todayISO } from "@/lib/prep";
 import { contestKeys } from "@/lib/queries/contests";
 import { nutritionKeys } from "@/lib/queries/nutrition";
+import { trainingKeys } from "@/lib/queries/training";
 import { getSupabase } from "@/lib/supabase/client";
 import { readActiveWorkout, saveActiveWorkout } from "@/lib/useActiveWorkout";
 
@@ -268,9 +277,141 @@ export function useProposalActions() {
     [mark, queryClient, userId, write],
   );
 
+  const saveNote = useCallback(
+    async (p: NoteProposal, text: string): Promise<SaveOutcome | null> => {
+      const body = noteText(p.target, text);
+      if (!body) return null;
+      if (p.target === "day") {
+        // Only the note is sent, so the rest of that day's record stays as it is.
+        await write({
+          table: "daily_checkins",
+          kind: "upsert",
+          onConflict: "user_id,date",
+          payload: { user_id: userId, date: p.date, note: body },
+        });
+        if (!navigator.onLine) return mark(p.id, "queued", { text: body });
+        const { data, error } = await getSupabase()
+          .from("daily_checkins")
+          .select("note")
+          .eq("date", p.date)
+          .maybeSingle();
+        return mark(p.id, !error && data?.note === body ? "confirmed" : "unconfirmed", {
+          text: body,
+        });
+      }
+      queryClient.setQueryData<Record<string, string>>(
+        trainingKeys.notes,
+        (m) => m && { ...m, [p.exercise_id]: body },
+      );
+      await write({
+        table: "exercise_notes",
+        kind: "upsert",
+        onConflict: "user_id,exercise_id",
+        payload: { user_id: userId, exercise_id: p.exercise_id, note: body },
+      });
+      if (!navigator.onLine) return mark(p.id, "queued", { text: body });
+      const { data, error } = await getSupabase()
+        .from("exercise_notes")
+        .select("note")
+        .eq("exercise_id", p.exercise_id)
+        .maybeSingle();
+      return mark(p.id, !error && data?.note === body ? "confirmed" : "unconfirmed", {
+        text: body,
+      });
+    },
+    [mark, queryClient, userId, write],
+  );
+
+  const saveRoutine = useCallback(
+    async (p: RoutineProposal, edited: Omit<Routine, "id">): Promise<SaveOutcome | null> => {
+      const r = routinePayload({ ...edited, id: p.routine.id });
+      if (!r) return null;
+      queryClient.setQueryData<Routine[]>(
+        contestKeys.routines,
+        (list) =>
+          list &&
+          [...list.filter((x) => x.id !== r.id), r].sort((a, b) => b.days_before - a.days_before),
+      );
+      await write({
+        table: "contest_routines",
+        kind: "upsert",
+        payload: { ...r, user_id: userId },
+      });
+      if (!navigator.onLine) return mark(p.id, "queued", { routine: r });
+      const { data, error } = await getSupabase()
+        .from("contest_routines")
+        .select("title, days_before, daily")
+        .eq("id", r.id)
+        .maybeSingle();
+      const same =
+        !error &&
+        data?.title === r.title &&
+        data.days_before === r.days_before &&
+        data.daily === r.daily;
+      return mark(p.id, same ? "confirmed" : "unconfirmed", { routine: r });
+    },
+    [mark, queryClient, userId, write],
+  );
+
+  /** Changes only the items on the card; everything else on the contest stays as it is. */
+  const saveContestChange = useCallback(
+    async (p: ContestChangeProposal): Promise<SaveOutcome | "duplicate" | "gone"> => {
+      const { changes } = p;
+      const after = { name: changes.name ?? p.name, date: changes.date ?? p.date };
+      const twin = (x: { id: string; name: string; date: string }) =>
+        x.id !== p.contest_id && x.date === after.date && x.name.trim() === after.name;
+      const moved = changes.name !== undefined || changes.date !== undefined;
+      const known = queryClient.getQueryData<Contest[]>(contestKeys.all);
+      if (known && !known.some((c) => c.id === p.contest_id)) return "gone";
+      if (moved && known?.some(twin)) return "duplicate";
+      if (navigator.onLine) {
+        const { data, error } = await getSupabase().from("contests").select("id, name, date");
+        if (!error && data) {
+          if (!data.some((c) => c.id === p.contest_id)) return "gone";
+          if (moved && data.some(twin)) return "duplicate";
+        }
+      }
+      queryClient.setQueryData<Contest[]>(
+        contestKeys.all,
+        (list) =>
+          list &&
+          list
+            .map((c) => (c.id === p.contest_id ? { ...c, ...changes } : c))
+            .sort((a, b) => a.date.localeCompare(b.date)),
+      );
+      await write({
+        table: "contests",
+        kind: "update",
+        match: { id: p.contest_id, user_id: userId },
+        payload: changes,
+      });
+      if (!navigator.onLine) return mark(p.id, "queued", {});
+      const { data, error } = await getSupabase()
+        .from("contests")
+        .select(
+          "name, date, category, location, goal, target_weight_kg, result, stage_weight_kg, reflection",
+        )
+        .eq("id", p.contest_id)
+        .maybeSingle();
+      const same =
+        !error &&
+        !!data &&
+        CONTEST_CHANGE_KEYS.every((k) => {
+          const want = changes[k];
+          if (want === undefined) return true;
+          return typeof want === "number" ? Number(data[k]) === want : data[k] === want;
+        });
+      return mark(p.id, same ? "confirmed" : "unconfirmed", {});
+    },
+    [mark, queryClient, userId, write],
+  );
+
   return {
     add,
     drop,
+    saveNote,
+    saveRoutine,
+    saveContestChange,
     saveCheckin,
     saveMeal,
     openWorkout,

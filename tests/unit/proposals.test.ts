@@ -54,6 +54,10 @@ function setup(over: Partial<ProposalSources> = {}) {
         },
       ],
       contests: async () => [{ name: "東京オープン", date: "2027-05-16" }],
+      dayNote: async () => null,
+      exerciseNote: async () => null,
+      contestRoutines: async () => [],
+      contestList: async () => [],
       ...over,
     },
   });

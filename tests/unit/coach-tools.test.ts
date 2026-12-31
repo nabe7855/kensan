@@ -500,6 +500,7 @@ describe("records access", () => {
       r.prep(),
       r.contests(),
       r.seasonPhases(),
+      r.contestRoutines(),
       r.routines(),
       r.mealSets(),
       r.fridge(),
