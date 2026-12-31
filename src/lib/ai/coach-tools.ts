@@ -49,6 +49,11 @@ const PartKey = z
 const md = (d: string) => `${Number(d.slice(5, 7))}/${Number(d.slice(8))}`;
 const span = ({ from, to }: Period) => (from === to ? md(from) : `${md(from)}〜${md(to)}`);
 
+async function gymNames(records: Records) {
+  const names = new Map((await records.gyms()).map((g) => [g.id, g.name]));
+  return (id: string) => names.get(id);
+}
+
 function periodOf(from: string, to: string, maxDays: number): Period {
   if (from > to) throw new ToolProblem("from は to 以前の日付にしてください");
   if (daysUntilContest(to, from) + 1 > maxDays)
@@ -174,7 +179,7 @@ export const TOOLS = [
   ),
   tool(
     "get_workouts",
-    "トレーニングの全内容（種目・1 セットごとの重量と回数・ウォームアップ・セット間隔・時間・ボリューム）。「前回の背中トレ」は body_part=back, latest=1（期間は不要）。特定の日は from と to に同じ日付。",
+    "トレーニングの全内容（ジム・種目・1 セットごとの重量と回数・片手ずつ／両手の合計・補助あり・ウォームアップ・セット間隔・時間・ボリューム）。「前回の背中トレ」は body_part=back, latest=1（期間は不要）。特定の日は from と to に同じ日付。",
     z.object({
       from: DateStr.optional(),
       to: DateStr.optional(),
@@ -202,12 +207,13 @@ export const TOOLS = [
         }
       }
       const shown = found.slice(0, latest ?? 8);
+      const gymName = shown.some((s) => s.gym_id) ? await gymNames(records) : undefined;
       return {
         data: {
           searched_period: period,
           matching_workouts: found.length,
           shown: shown.length,
-          workouts: shown.map(workoutDetail),
+          workouts: shown.map((s) => workoutDetail(s, gymName)),
         },
         source: shown.length
           ? `トレーニング ${[...new Set(shown.map((s) => md(jstDate(s.started_at))))].reverse().join("・")}`
@@ -217,7 +223,7 @@ export const TOOLS = [
   ),
   tool(
     "get_exercise_history",
-    "1 つの種目の推移（日ごとの全セット、最高重量、推定1RM、ボリューム、期間の最初と最後の差）と分析（期間内のベスト更新、同じ重量でのセットごとの回数の落ち方、休憩と回数）。種目名の一部でも探せる。screen はその種目の分析画面。",
+    "1 つの種目の推移（日ごとの全セット、最高重量、推定1RM、ボリューム、期間の最初と最後の差）と分析（期間内のベスト更新、同じ重量でのセットごとの回数の落ち方、休憩と回数）。ジムや重さの書き方が違う記録は混ぜず、いちばん最近の書き方だけを集計する（recorded_as）。種目名の一部でも探せる。screen はその種目の分析画面。",
     z.object({
       exercise: z.string().min(1).max(60).describe("種目名（日本語）"),
       from: DateStr,
@@ -233,6 +239,7 @@ export const TOOLS = [
       const matches = matchExercises(all, exercise);
       const recorded = matches.filter((e) => done.has(e.id)).slice(0, 4);
       const notes = await records.exerciseNotes(recorded.map((e) => e.id));
+      const gymName = sessions.some((s) => s.gym_id) ? await gymNames(records) : undefined;
       return {
         data: recorded.length
           ? {
@@ -241,7 +248,7 @@ export const TOOLS = [
                 name: e.name_ja,
                 equipment: e.equipment,
                 user_note: notes.get(e.id)?.slice(0, 200) ?? null,
-                ...exerciseHistory(sessions, e.id),
+                ...exerciseHistory(sessions, e.id, 20, gymName),
               })),
             }
           : {

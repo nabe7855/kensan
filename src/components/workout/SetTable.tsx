@@ -25,6 +25,8 @@ type Props = {
   repPrs?: number[];
   /** The day's body weight, for sets done as 自重. */
   bodyweight?: { kg: number; date: string } | null;
+  /** Weights are one hand's (one dumbbell), not both together. */
+  perHand?: boolean;
 };
 
 const fmt = (n: number | null | undefined) => (n == null ? "" : String(n));
@@ -56,6 +58,7 @@ export function SetTable({
   showRir = false,
   repPrs = [],
   bodyweight = null,
+  perHand = false,
 }: Props) {
   const [picking, setPicking] = useState<number | null>(null);
   const [editing, setEditing] = useState<number | null>(null);
@@ -93,11 +96,13 @@ export function SetTable({
   return (
     <div className="border-border overflow-hidden rounded-md border">
       <div className={cn("border-border text-muted grid border-b text-xs", cols)}>
-        {["SET", "前回", "kg", "回", ...(showRir ? ["RIR"] : []), "✓"].map((h) => (
-          <span key={h} className={cn(cell, "label-en py-2 text-center")}>
-            {h}
-          </span>
-        ))}
+        {["SET", "前回", perHand ? "kg/片手" : "kg", "回", ...(showRir ? ["RIR"] : []), "✓"].map(
+          (h) => (
+            <span key={h} className={cn(cell, "label-en py-2 text-center")}>
+              {h}
+            </span>
+          ),
+        )}
       </div>
       {sets.map((s, i) => {
         const prev = prevFor(previous, i);

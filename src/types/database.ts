@@ -556,6 +556,31 @@ export type Database = {
           },
         ]
       }
+      gyms: {
+        Row: {
+          created_at: string
+          id: string
+          name: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          name: string
+          updated_at?: string
+          user_id?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          name?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       meal_log_items: {
         Row: {
           created_at: string
@@ -1127,6 +1152,7 @@ export type Database = {
           exercise_id: string
           id: string
           is_pr: boolean
+          load_mode: string | null
           reps: number | null
           rir: number | null
           set_no: number
@@ -1144,6 +1170,7 @@ export type Database = {
           exercise_id: string
           id?: string
           is_pr?: boolean
+          load_mode?: string | null
           reps?: number | null
           rir?: number | null
           set_no: number
@@ -1160,6 +1187,7 @@ export type Database = {
           exercise_id?: string
           id?: string
           is_pr?: boolean
+          load_mode?: string | null
           reps?: number | null
           rir?: number | null
           set_no?: number
@@ -1190,6 +1218,7 @@ export type Database = {
         Row: {
           created_at: string
           ended_at: string | null
+          gym_id: string | null
           id: string
           joint: number | null
           load_feel: number | null
@@ -1205,6 +1234,7 @@ export type Database = {
         Insert: {
           created_at?: string
           ended_at?: string | null
+          gym_id?: string | null
           id?: string
           joint?: number | null
           load_feel?: number | null
@@ -1219,6 +1249,7 @@ export type Database = {
         Update: {
           created_at?: string
           ended_at?: string | null
+          gym_id?: string | null
           id?: string
           joint?: number | null
           load_feel?: number | null
@@ -1231,6 +1262,13 @@ export type Database = {
           user_id?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "workouts_gym_fkey"
+            columns: ["gym_id", "user_id"]
+            isOneToOne: false
+            referencedRelation: "gyms"
+            referencedColumns: ["id", "user_id"]
+          },
           {
             foreignKeyName: "workouts_routine_id_fkey"
             columns: ["routine_id", "user_id"]

@@ -7,6 +7,7 @@ const TABLES: Record<string, string> = {
   exercises: "マイ種目",
   exercise_notes: "種目メモ",
   muscle_set_targets: "セット数の目標",
+  gyms: "ジム",
   meal_logs: "食事",
   meal_log_items: "食事の食品",
   meal_templates: "マイ定食",

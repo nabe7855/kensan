@@ -1,8 +1,8 @@
 "use client";
 
-import { Plus } from "lucide-react";
+import { MapPin, Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useAppData } from "@/components/providers/AppDataProvider";
 import { useSync } from "@/components/providers/SyncProvider";
 import { ExercisePicker } from "@/components/training/ExercisePicker";
@@ -12,6 +12,16 @@ import { kvSet } from "@/lib/offline/db";
 import { addDaysISO } from "@/lib/prep";
 import { useCheckins } from "@/lib/queries/checkins";
 import { jstDate } from "@/lib/sessions";
+import {
+  LOAD_MODES,
+  contextLabel,
+  contextOf,
+  gymSpecific,
+  lastMode,
+  sameContext,
+  type LoadMode,
+} from "@/lib/load-context";
+import { useGymActions, useGyms, useLastGymId } from "@/lib/queries/gyms";
 import {
   previousSetsByExercise,
   useExerciseHistory,
@@ -36,6 +46,7 @@ import {
   type DraftSet,
 } from "@/lib/workout";
 import { ExerciseNote } from "./ExerciseNote";
+import { GymSheet } from "./GymSheet";
 import { RestTimer } from "./RestTimer";
 import { RestPicker } from "@/components/rest/RestPicker";
 import { useRestTimer } from "@/components/providers/RestTimerProvider";
@@ -71,11 +82,58 @@ export function WorkoutScreen() {
   const { data: notes } = useExerciseNotes();
   const ids = useMemo(() => workout?.exercises.map((e) => e.exerciseId) ?? [], [workout]);
   const historyQuery = useExerciseHistory(ids);
+  const gyms = useGyms();
+  const lastGym = useLastGymId();
+  const { adoptPastSets } = useGymActions();
+  const equipment = useMemo(() => new Map(exercises.map((e) => [e.id, e.equipment])), [exercises]);
   // When editing a finished workout, its own saved sets are not "last time".
-  const history = useMemo(
-    () => ({ data: historyQuery.data?.filter((h) => h.workout_id !== workout?.id) }),
+  const pastSets = useMemo(
+    () => historyQuery.data?.filter((h) => h.workout_id !== workout?.id),
     [historyQuery.data, workout?.id],
   );
+  // "Last time", bests and plateaus only look at sets recorded the same way
+  // (and, for machines and cables, at the same gym).
+  const history = useMemo(() => {
+    const modes = new Map(workout?.exercises.map((e) => [e.exerciseId, e.mode ?? null]));
+    return {
+      data: pastSets?.filter((h) => {
+        const eq = equipment.get(h.exercise_id);
+        return sameContext(
+          contextOf(h, eq),
+          contextOf(
+            { gym_id: workout?.gymId ?? null, load_mode: modes.get(h.exercise_id) ?? null },
+            eq,
+          ),
+        );
+      }),
+    };
+  }, [pastSets, equipment, workout?.exercises, workout?.gymId]);
+
+  // A new workout starts at the gym used last time…
+  useEffect(() => {
+    if (workout && workout.gymId === undefined && lastGym.isSuccess) {
+      // A reopened workout keeps what it was saved with.
+      const gymId = workout.editing ? null : (lastGym.data ?? null);
+      update((w) => (w.gymId === undefined ? { ...w, gymId } : w));
+    }
+  }, [workout, lastGym.isSuccess, lastGym.data, update]);
+  // …and each exercise with the way its weights were written last time.
+  useEffect(() => {
+    if (!workout || !pastSets || !workout.exercises.some((e) => e.mode === undefined)) return;
+    update((w) => ({
+      ...w,
+      exercises: w.exercises.map((e) =>
+        e.mode !== undefined
+          ? e
+          : {
+              ...e,
+              mode: w.editing
+                ? null
+                : lastMode(pastSets.filter((h) => h.exercise_id === e.exerciseId)),
+            },
+      ),
+    }));
+  }, [workout, pastSets, update]);
   const previous = useMemo(() => previousSetsByExercise(history.data ?? []), [history.data]);
   const day = jstDate(workout?.startedAt ?? new Date().toISOString());
   const checkins = useCheckins(addDaysISO(day, -14), day);
@@ -109,6 +167,7 @@ export function WorkoutScreen() {
   const [focusRow, setFocusRow] = useState<number | null>(null);
   const [picking, setPicking] = useState(false);
   const [finishing, setFinishing] = useState(false);
+  const [choosingGym, setChoosingGym] = useState(false);
 
   const restTimer = useRestTimer();
   useWakeLock(restTimer.alerts.keepAwake && !!workout);
@@ -326,11 +385,63 @@ export function WorkoutScreen() {
     router.push("/training");
   }
 
+  const gymName = (id: string) => gyms.data?.find((g) => g.id === id)?.name;
+  const currentEquipment = current ? equipment.get(current.exerciseId) : null;
+  const currentMode = current?.mode ?? null;
+  const showModes =
+    !!current &&
+    (currentMode !== null || !["barbell", "bodyweight"].includes(currentEquipment ?? ""));
+  const comparedWith = current
+    ? contextLabel(
+        contextOf({ gym_id: workout.gymId ?? null, load_mode: currentMode }, currentEquipment),
+        gymName,
+      )
+    : "";
+
+  async function setMode(mode: LoadMode | null) {
+    if (!current) return;
+    const exerciseId = current.exerciseId;
+    update((w) => ({
+      ...w,
+      exercises: w.exercises.map((ex) => (ex.exerciseId === exerciseId ? { ...ex, mode } : ex)),
+    }));
+    if (mode === null) return;
+    const unset = (pastSets ?? []).filter(
+      (h) => h.exercise_id === exerciseId && h.load_mode === null,
+    ).length;
+    if (unset === 0) return;
+    const label = LOAD_MODES.find((m) => m.key === mode)!.label;
+    if (
+      !window.confirm(
+        `この種目のこれまでの記録（書き方が未設定の ${unset} セット）も「${label}」として扱いますか？\n「キャンセル」なら、これからの記録だけに付き、これまでの記録とは比べません。`,
+      )
+    )
+      return;
+    try {
+      await adoptPastSets(exerciseId, mode);
+    } catch {
+      window.alert(
+        "これまでの記録には付けられませんでした。電波の良い場所でもう一度お試しください。",
+      );
+    }
+  }
+
   const active = current && activeIndex >= 0 ? current.sets[activeIndex] : undefined;
   const activePrev = prevFor(prevSets, activeIndex);
 
   return (
     <div className={cn("flex flex-col gap-3", restTimer.timer ? "pb-56" : "pb-24")}>
+      <button
+        type="button"
+        onClick={() => setChoosingGym(true)}
+        className="text-muted -my-1 flex h-12 w-fit max-w-full items-center gap-1.5 text-sm"
+      >
+        <MapPin aria-hidden className="size-4 shrink-0" />
+        <span className="truncate">
+          {workout.gymId ? (gymName(workout.gymId) ?? "ジム") : "ジム未設定"}
+        </span>
+        <span className="text-ghost shrink-0 text-xs">変える</span>
+      </button>
       <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1">
         {workout.exercises.map((ex, i) => {
           const done = ex.sets.filter((s) => s.doneAt).length;
@@ -394,6 +505,43 @@ export function WorkoutScreen() {
                 <PlateauCard key={current.exerciseId} note={note} exerciseId={current.exerciseId} />
               </div>
             )}
+            {showModes && (
+              <div className="mt-2 flex items-center gap-2">
+                <span className="text-muted shrink-0 text-xs">重さの書き方</span>
+                <div
+                  role="radiogroup"
+                  aria-label="重さの書き方"
+                  className="border-border grid flex-1 grid-cols-2 overflow-hidden rounded-md border"
+                >
+                  {LOAD_MODES.map((m) => (
+                    <button
+                      key={m.key}
+                      type="button"
+                      role="radio"
+                      aria-checked={currentMode === m.key}
+                      title={m.note}
+                      onClick={() => void setMode(currentMode === m.key ? null : m.key)}
+                      className={cn(
+                        "border-border h-12 border-l text-sm first:border-l-0",
+                        currentMode === m.key ? "bg-accent text-bg font-bold" : "text-muted",
+                      )}
+                    >
+                      {m.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+            {comparedWith && (
+              <p className="text-ghost mt-1 text-xs leading-relaxed">
+                前回と自己ベストは「{comparedWith}」の記録と比べています
+              </p>
+            )}
+            {gymSpecific(currentEquipment) && !workout.gymId && (
+              <p className="text-ghost mt-1 text-xs leading-relaxed">
+                ジムを選ぶと、マシンの記録をジムごとに分けて比べられます
+              </p>
+            )}
             <ExerciseNote
               key={current.exerciseId}
               exerciseId={current.exerciseId}
@@ -412,6 +560,7 @@ export function WorkoutScreen() {
             showRir={showRir}
             repPrs={currentRepPrs}
             bodyweight={bodyweight}
+            perHand={currentMode === "per_hand"}
           />
 
           <div className="flex gap-2">
@@ -481,6 +630,13 @@ export function WorkoutScreen() {
         </div>
       </div>
 
+      {choosingGym && (
+        <GymSheet
+          current={workout.gymId ?? null}
+          onPick={(gymId) => update((w) => ({ ...w, gymId }))}
+          onClose={() => setChoosingGym(false)}
+        />
+      )}
       {picking && (
         <ExercisePicker
           exclude={ids}

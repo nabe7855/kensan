@@ -1,4 +1,5 @@
 import { workoutDuration } from "./duration";
+import { isLoadMode, type LoadMode } from "./load-context";
 import { detectPRs, totalVolume, workingSetCount, type LoggedSet, type SetType } from "./strength";
 
 export const DEFAULT_REST_SEC = 90;
@@ -19,11 +20,15 @@ export type DraftExercise = {
   exerciseId: string;
   restSec: number;
   sets: DraftSet[];
+  /** How the weights of this exercise are written; null when never said. */
+  mode?: LoadMode | null;
 };
 
 export type ActiveWorkout = {
   id: string;
   routineId: string | null;
+  /** Undefined until it is first set (then the last gym used is offered). */
+  gymId?: string | null;
   title: string;
   startedAt: string;
   current: number;
@@ -78,13 +83,16 @@ const num = (s: string) => {
 };
 
 /** Completed sets as logged values, in workout order. */
-export function loggedSets(w: ActiveWorkout): (LoggedSet & { draft: DraftSet; setNo: number })[] {
+export function loggedSets(
+  w: ActiveWorkout,
+): (LoggedSet & { draft: DraftSet; setNo: number; mode: LoadMode | null })[] {
   return w.exercises.flatMap((ex) =>
     ex.sets
       .map((s, i) => ({ s, setNo: i + 1 }))
       .filter(({ s }) => s.doneAt)
       .map(({ s, setNo }) => ({
         exerciseId: ex.exerciseId,
+        mode: ex.mode ?? null,
         setType: s.setType,
         weightKg: num(s.weight),
         reps: num(s.reps),
@@ -136,6 +144,7 @@ export function toRows(w: ActiveWorkout, userId: string, prIndexes: number[], en
       routine_id: w.routineId,
       started_at: w.startedAt,
       ended_at: endedAt,
+      gym_id: w.gymId ?? null,
     },
     sets: sets.map((s, i) => ({
       id: s.draft.id,
@@ -150,6 +159,7 @@ export function toRows(w: ActiveWorkout, userId: string, prIndexes: number[], en
       is_pr: pr.has(i),
       done_at: s.draft.doneAt,
       bodyweight_kg: s.draft.bw ?? null,
+      load_mode: s.mode,
     })),
   };
 }
@@ -171,13 +181,25 @@ export type SavedSet = {
   rir: number | null;
   done_at: string | null;
   bodyweight_kg?: number | null;
+  load_mode?: string | null;
 };
 
 const str = (n: number | null | undefined) => (n == null ? "" : String(n));
 
+const modeOf = (sets: SavedSet[]): LoadMode | null => {
+  const m = sets.find((s) => isLoadMode(s.load_mode))?.load_mode;
+  return isLoadMode(m) ? m : null;
+};
+
 /** A finished workout reopened for editing, exercises in the order they were done. */
 export function workoutFromSaved(
-  saved: { id: string; title: string; started_at: string; ended_at: string | null },
+  saved: {
+    id: string;
+    title: string;
+    started_at: string;
+    ended_at: string | null;
+    gym_id?: string | null;
+  },
   sets: SavedSet[],
   now: Date = new Date(),
 ): ActiveWorkout {
@@ -196,6 +218,7 @@ export function workoutFromSaved(
   return {
     id: saved.id,
     routineId: null,
+    gymId: saved.gym_id ?? null,
     title: saved.title,
     startedAt: saved.started_at,
     current: 0,
@@ -204,6 +227,7 @@ export function workoutFromSaved(
     exercises: order.map((exerciseId) => ({
       exerciseId,
       restSec: DEFAULT_REST_SEC,
+      mode: modeOf(byExercise.get(exerciseId)!),
       sets: byExercise
         .get(exerciseId)!
         .sort((a, b) => a.set_no - b.set_no)

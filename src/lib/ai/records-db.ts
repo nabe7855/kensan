@@ -60,7 +60,7 @@ export function recordsFor(supabase: Supabase, userId: string) {
         supabase
           .from("workouts")
           .select(
-            "id, started_at, ended_at, pump, soreness, joint, load_feel, pain_areas, workout_sets(id, exercise_id, set_no, set_type, weight_kg, reps, rir, is_pr, done_at, bodyweight_kg, exercises(name_ja, muscle_groups, prime_muscles, assist_muscles))",
+            "id, started_at, ended_at, pump, soreness, joint, load_feel, pain_areas, gym_id, workout_sets(id, exercise_id, set_no, set_type, weight_kg, reps, rir, is_pr, done_at, bodyweight_kg, load_mode, exercises(name_ja, muscle_groups, prime_muscles, assist_muscles, equipment))",
           )
           .eq("user_id", userId)
           .gte("started_at", start(from))
@@ -265,6 +265,17 @@ export function recordsFor(supabase: Supabase, userId: string) {
           .order("created_at")
           .order("id")
           .limit(MAX_MEMORIES),
+      ),
+
+    /** The person's gyms, for naming where a workout was done. */
+    gyms: () =>
+      one<{ id: string; name: string }[]>(
+        supabase
+          .from("gyms")
+          .select("id, name")
+          .eq("user_id", userId)
+          .order("created_at")
+          .limit(50),
       ),
 
     /** Weekly set ranges the person set for themselves. */
