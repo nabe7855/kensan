@@ -173,6 +173,26 @@ const records = {
     why_text: null,
   }),
   contests: async () => [],
+  foodSearch: async (q: string) =>
+    q === "ない"
+      ? []
+      : [
+          {
+            ...food("にわとり むね 皮なし 焼き"),
+            id: "f-long",
+            unit_name: null,
+            unit_grams: null,
+            user_id: null,
+          },
+          { ...food("卵"), id: "f-egg", unit_name: "個", unit_grams: 50, user_id: null },
+          {
+            ...food("いつもの鶏むね"),
+            id: "f-own",
+            unit_name: null,
+            unit_grams: null,
+            user_id: "me",
+          },
+        ],
 } as unknown as Records;
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -374,6 +394,21 @@ describe("coach lookup limits", () => {
     expect(d.screen).toBe("/analysis/cross");
   });
 
+  it("食品を探す: own foods first, units given, nothing invented when not found", async () => {
+    const d = await call("search_foods", { query: "鶏むね" });
+    expect(d.foods.map((f: { food_id: string }) => f.food_id)).toEqual([
+      "f-own",
+      "f-egg",
+      "f-long",
+    ]);
+    expect(d.foods[0].registered_by_the_person).toBe(true);
+    expect(d.foods[1].one_unit).toBe("1個 = 50 g");
+    expect(d.foods[0].per_100g).toHaveProperty("kcal");
+    const none = await call("search_foods", { query: "ない" });
+    expect(none.foods).toEqual([]);
+    expect(none.note).toContain("見つかりません");
+  });
+
   it("has valid, stable definitions", () => {
     expect(new Set(TOOL_DEFS.map((d) => d.name)).size).toBe(TOOLS.length);
     for (const d of TOOL_DEFS) expect(d.input_schema.type).toBe("object");
@@ -427,6 +462,8 @@ describe("records access", () => {
       r.exerciseNotes(["x"]),
       r.pastMessages("a%b"),
       r.reviews(),
+      r.foodSearch("鶏(むね),x"),
+      r.foodsByIds(["x"]),
       r.memories(),
       r.memorySuggest(),
       r.setTargets(),
@@ -438,13 +475,21 @@ describe("records access", () => {
       const shared = q.calls.some(
         ([k, a]) => k === "or" && a[0] === "user_id.is.null,user_id.eq.me",
       );
-      expect(own || (q.table === "exercises" && shared), q.table).toBe(true);
+      // System exercises and foods are shared; everything else is the person's own.
+      expect(own || (["exercises", "foods"].includes(q.table) && shared), q.table).toBe(true);
       expect(q.calls.some(([k]) => ["insert", "update", "upsert", "delete"].includes(k))).toBe(
         false,
       );
     }
     const like = queries.flatMap((q) => q.calls).find(([k]) => k === "ilike")!;
     expect(like[1][1]).toBe("%a\\%b%");
+    // A food name can't add conditions of its own to the search.
+    const foodFilter = queries
+      .find((q) => q.table === "foods")!
+      .calls.filter(([k]) => k === "or")
+      .map(([, a]) => a[0] as string)
+      .find((f) => f.includes("ilike"));
+    expect(foodFilter).toBe("name.ilike.%鶏 むね  x%,aliases.ilike.%鶏 むね  x%");
   });
 
   it("reads past the 1,000-row page limit", async () => {
