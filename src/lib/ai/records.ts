@@ -1,5 +1,6 @@
 import { mondayOf } from "@/lib/analysis";
 import { workoutDuration } from "@/lib/duration";
+import { exerciseDays, prHistory, repDropoff, restEffect } from "@/lib/exercise-analysis";
 import { muscleLabel } from "@/lib/muscles";
 import {
   dayTypeFor,
@@ -149,6 +150,17 @@ export function exerciseHistory(sessions: Session[], exerciseId: string, maxDays
         },
       ];
     });
+  const analysed = exerciseDays(
+    sessions.flatMap((w) =>
+      w.sets.filter((x) => x.exercise_id === exerciseId).map((x) => ({ ...x, workout_id: w.id })),
+    ),
+  );
+  const bestAt = analysed.reduce(
+    (b, d, i) => (d.e1rmKg !== null && d.e1rmKg > (analysed[b]?.e1rmKg ?? 0) ? i : b),
+    -1,
+  );
+  const drop = repDropoff(analysed);
+  const rest = restEffect(analysed);
   const first = days[0];
   const last = days.at(-1);
   const diff = (a: number | null | undefined, b: number | null | undefined) =>
@@ -168,6 +180,39 @@ export function exerciseHistory(sessions: Session[], exerciseId: string, maxDays
             hard_sets: diff(first.hard_sets, last.hard_sets),
           }
         : null,
+    analysis: {
+      note: "この期間の記録だけで計算。期間の最初の日が基準なので、全期間の自己ベストは get_personal_records で確かめる",
+      best_e1rm_in_period:
+        bestAt >= 0
+          ? {
+              date: analysed[bestAt]!.date,
+              e1rm_kg: analysed[bestAt]!.e1rmKg,
+              set: analysed[bestAt]!.bestSet,
+              days_trained_since: analysed.length - 1 - bestAt,
+            }
+          : null,
+      best_updates_in_period: prHistory(analysed)
+        .slice(0, 6)
+        .map((p) => ({
+          date: p.date,
+          what: p.kind === "e1rm" ? "推定1RM" : "最高重量",
+          kg: p.valueKg,
+          gain_kg: p.gainKg,
+          set: p.set,
+        })),
+      reps_across_sets_same_weight: {
+        days: drop.days.map((d) => ({ date: d.date, weight_kg: d.weightKg, reps: d.reps })),
+        avg_drop_first_to_last_pct: drop.avgDropPct,
+      },
+      rest_and_reps_kept: rest.enough
+        ? rest.buckets.map((b) => ({
+            rest: b.label,
+            pairs: b.pairs,
+            reps_kept_vs_previous_set_pct: b.keptPct,
+          }))
+        : `同じ重量で続けた組が ${rest.pairs} 組しかなく、傾向は言えない`,
+    },
+    screen: `/analysis/exercise/${exerciseId}`,
   };
 }
 

@@ -212,6 +212,9 @@ describe("coach lookups", () => {
       "2026-11-25",
     ]);
     expect(d.exercises[0].change_first_to_last).toMatchObject({ top_weight_kg: 0, volume_kg: -30 });
+    expect(d.exercises[0].screen).toBe("/analysis/exercise/side");
+    expect(d.exercises[0].analysis.best_e1rm_in_period.days_trained_since).toBeTypeOf("number");
+    expect(d.exercises[0].analysis.rest_and_reps_kept).toContain("傾向は言えない");
   });
 
   it("says an exercise wasn't found instead of returning nothing", async () => {
@@ -457,5 +460,8 @@ describe("reply text", () => {
       { text: "x" },
       { text: "y" },
     ]);
+    const screen = "/analysis/exercise/0b1c2d3e-0000-4000-8000-123456789abc";
+    expect(linkParts(`[推移](${screen})`)).toEqual([{ text: "推移", href: screen }]);
+    expect(linkParts("[x](/analysis/exercise/../../login)")).toEqual([{ text: "x" }]);
   });
 });
