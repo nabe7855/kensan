@@ -11,6 +11,7 @@ import { buildCheckinFacts } from "./checkin";
 import { buildCoachProfile, splitSources } from "./coach";
 import { jstTime } from "./daily";
 import type { Records } from "./records-db";
+import { KIND_LABELS, latestPerPeriod, type ReportKind } from "./report";
 import {
   comparePeriods,
   conditionReport,
@@ -548,7 +549,7 @@ export const TOOLS = [
   ),
   tool(
     "search_past_consultations",
-    "過去のコーチとの会話をキーワードで探し、最近の週の振り返りも返す。「前に相談した〇〇」のときに使う。過去の回答にある数字は古いので、今の値は別のツールで確かめる。",
+    "過去のコーチとの会話をキーワードで探し、最近のレポート（週・月・期間指定の振り返り）も返す。「前に相談した〇〇」のときに使う。過去の回答にある数字は古いので、今の値は別のツールで確かめる。",
     z.object({ keyword: z.string().min(1).max(40) }),
     async ({ keyword }, { records }) => {
       const [messages, reviews] = await Promise.all([
@@ -562,10 +563,15 @@ export const TOOLS = [
             who: m.role === "user" ? "本人" : "コーチ",
             text: splitSources(m.content).text.slice(0, 400),
           })),
-          weekly_reviews: reviews.map((r) => ({
-            week: `${r.week_start}〜${addDaysISO(r.week_start, 6)}`,
-            summary: (r.result as { summary?: string } | null)?.summary?.slice(0, 300) ?? null,
-          })),
+          reports: latestPerPeriod(reviews)
+            .slice(0, 4)
+            .map((r) => ({
+              period: `${r.period_start}〜${r.period_end}`,
+              kind: KIND_LABELS[r.kind as ReportKind] ?? r.kind,
+              ...(r.is_partial ? { written_before_the_period_ended: true } : {}),
+              summary: (r.result as { summary?: string } | null)?.summary?.slice(0, 300) ?? null,
+            })),
+          screen: "/checkin",
         },
         source: `過去の相談「${keyword}」`,
       };

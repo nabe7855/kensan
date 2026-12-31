@@ -1,33 +1,40 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import type { CheckinResult } from "@/lib/ai/checkin";
+import type { ReportKind, ReportResult } from "@/lib/ai/report";
 import type { PeakResult } from "@/lib/ai/peak";
 import { getSupabase } from "@/lib/supabase/client";
 
-export type AiCheckin = {
+export type AiReport = {
   id: string;
-  week_start: string;
-  result: CheckinResult;
+  kind: ReportKind;
+  period_start: string;
+  period_end: string;
+  /** Written before the period was over. */
+  is_partial: boolean;
+  facts: unknown;
+  result: ReportResult;
   kcal_delta: number;
   applied_at: string | null;
   created_at: string;
 };
 
-export const aiKeys = { checkins: ["ai-checkins"] as const };
+export const aiKeys = { reports: ["ai-reports"] as const };
 
-/** The latest weekly check-ins, newest first. */
-export function useAiCheckins() {
+/** Every saved version of the latest reports, newest first. */
+export function useAiReports() {
   return useQuery({
-    queryKey: aiKeys.checkins,
-    queryFn: async (): Promise<AiCheckin[]> => {
+    queryKey: aiKeys.reports,
+    queryFn: async (): Promise<AiReport[]> => {
       const { data, error } = await getSupabase()
-        .from("ai_checkins")
-        .select("id, week_start, result, kcal_delta, applied_at, created_at")
-        .order("week_start", { ascending: false })
-        .limit(12);
+        .from("ai_reports")
+        .select(
+          "id, kind, period_start, period_end, is_partial, facts, result, kcal_delta, applied_at, created_at",
+        )
+        .order("created_at", { ascending: false })
+        .limit(80);
       if (error) throw error;
-      return data as unknown as AiCheckin[];
+      return data as unknown as AiReport[];
     },
   });
 }

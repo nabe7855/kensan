@@ -200,12 +200,21 @@ export function buildCheckinFacts(input: CheckinInput): CheckinFacts {
   };
 }
 
+/** The part of a week's facts the calorie rule reads. */
+export type DeltaFacts = {
+  phase: CheckinFacts["phase"];
+  prep: { target_loss_pct_per_week: number } | null;
+  weight: { change_pct: number | null; days: number; prev_days: number };
+  nutrition: { days_logged: number };
+  safety: { level: CheckinFacts["safety"]["level"]; signals?: string[] };
+};
+
 /**
  * Calorie change to suggest, decided by rules rather than the AI. Only during a cut with a
  * prep, and only with enough weigh-ins and food logs both weeks to trust the week averages.
  * Never suggests eating less while the safety net is raised.
  */
-export function kcalDelta(f: CheckinFacts): number {
+export function kcalDelta(f: DeltaFacts): number {
   if (f.phase !== "cut" || !f.prep || f.weight.change_pct == null) return 0;
   if (f.weight.days < 4 || f.weight.prev_days < 4 || f.nutrition.days_logged < 4) return 0;
   const loss = -f.weight.change_pct;

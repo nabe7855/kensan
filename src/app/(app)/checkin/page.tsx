@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import { CheckinScreen } from "@/components/checkin/CheckinScreen";
+import { ReportScreen } from "@/components/checkin/ReportScreen";
 
-export const metadata: Metadata = { title: "週の振り返り | 研鑽" };
+export const metadata: Metadata = { title: "レポート | 研鑽" };
 
 export default function CheckinPage() {
-  return <CheckinScreen />;
+  return <ReportScreen />;
 }

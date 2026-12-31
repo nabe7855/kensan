@@ -296,17 +296,26 @@ export function recordsFor(supabase: Supabase, userId: string) {
       return row?.ai_memory_suggest ?? true;
     },
 
+    /** Saved reports, newest first. A period can appear more than once: one row per version. */
     reviews: () =>
-      one<{ week_start: string; result: unknown }[]>(
+      one<ReviewRow[]>(
         supabase
-          .from("ai_checkins")
-          .select("week_start, result")
+          .from("ai_reports")
+          .select("kind, period_start, period_end, is_partial, result")
           .eq("user_id", userId)
-          .order("week_start", { ascending: false })
-          .limit(4),
+          .order("created_at", { ascending: false })
+          .limit(12),
       ),
   };
 }
+
+export type ReviewRow = {
+  kind: string;
+  period_start: string;
+  period_end: string;
+  is_partial: boolean;
+  result: unknown;
+};
 
 export type ExerciseRow = {
   id: string;

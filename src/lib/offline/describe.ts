@@ -23,6 +23,7 @@ const TABLES: Record<string, string> = {
   contest_checks: "大会のチェック",
   pose_photos: "ポーズ写真",
   ai_checkins: "週の振り返り",
+  ai_reports: "レポート",
   ai_messages: "AI コーチの会話",
   ai_memories: "コーチの記憶",
   ai_peak_plans: "大会前の確認",
