@@ -170,10 +170,10 @@ export function CoachScreen() {
             ))}
           </div>
         )}
-        {!pending &&
-          proposals.map((p) => (
-            <ProposalCard key={p.id} proposal={p} onClose={() => dropProposal(p.id)} />
-          ))}
+        {/* Kept on screen while the next answer is awaited, so edits made on a card are not lost. */}
+        {proposals.map((p) => (
+          <ProposalCard key={p.id} proposal={p} onClose={() => dropProposal(p.id)} />
+        ))}
         {!pending &&
           candidates.map((c) => (
             <CandidateCard

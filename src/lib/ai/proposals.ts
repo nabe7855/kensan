@@ -634,7 +634,16 @@ export function recordProposals(opts: {
     };
   }
 
-  async function run(name: string, raw: unknown): Promise<ToolResult> {
+  // The coach runs the tool calls of one reply at the same time. Cards are made one after
+  // another, so two calls for the same thing can't both pass the checks above.
+  let queue: Promise<unknown> = Promise.resolve();
+  function run(name: string, raw: unknown): Promise<ToolResult> {
+    const next = queue.then(() => make(name, raw));
+    queue = next;
+    return next;
+  }
+
+  async function make(name: string, raw: unknown): Promise<ToolResult> {
     try {
       if (name === "propose_checkin") return await checkin(raw);
       if (name === "propose_meal") return await meal(raw);

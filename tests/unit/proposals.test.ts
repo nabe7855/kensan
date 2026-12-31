@@ -449,6 +449,21 @@ describe("contest proposals", () => {
 });
 
 describe("limits across kinds", () => {
+  it("makes one card when the same thing is proposed twice at the same moment", async () => {
+    const p = setup();
+    const meal = { date: today, slot: "昼", items: [{ food_id: RICE, grams: 150 }] };
+    const results = await Promise.all([
+      p.run("propose_meal", meal),
+      p.run("propose_meal", meal),
+      p.run("propose_checkin", { date: today, sleep: 4 }),
+      p.run("propose_checkin", { date: today, sleep: 5 }),
+      p.run("propose_contest", { name: "A", date: "2027-08-01" }),
+      p.run("propose_contest", { name: "B", date: "2027-09-01" }),
+    ]);
+    expect(results.map((r) => r.isError)).toEqual([false, true, false, true, false, true]);
+    expect(p.proposals.map((x) => x.kind)).toEqual(["meal", "checkin", "contest"]);
+  });
+
   it("stops at three cards whatever they are", async () => {
     const p = setup();
     await p.run("propose_checkin", { date: today, sleep: 4 });
