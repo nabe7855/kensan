@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   contestPayload,
@@ -42,12 +42,26 @@ export function WorkoutCard({
   onClose: () => void;
 }) {
   const router = useRouter();
-  const { openWorkout } = useProposalActions();
+  const { openWorkout, workoutState } = useProposalActions();
   const [start, setStart] = useState(p.start ?? "");
   const [minutes, setMinutes] = useState(p.minutes === null ? "" : String(p.minutes));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const opened = p.saved === "opened";
+  // An opened card follows its draft: still open, recorded, or thrown away (then it can reopen).
+  const [state, setState] = useState<"draft" | "saved" | "gone" | null>(null);
+  const wasOpened = p.saved === "opened";
+  useEffect(() => {
+    if (!wasOpened) return;
+    let cancelled = false;
+    void workoutState(p)
+      .catch(() => "draft" as const)
+      .then((s) => !cancelled && setState(s));
+    return () => {
+      cancelled = true;
+    };
+  }, [wasOpened, p, workoutState]);
+  const recorded = wasOpened && state === "saved";
+  const opened = wasOpened && state !== "gone";
 
   const mins = numberOf(minutes);
   const ready = workoutDraft(p, start || null, Number.isInteger(mins) ? mins : null) !== null;
@@ -145,15 +159,26 @@ export function WorkoutCard({
       <p className="text-ghost text-xs leading-relaxed">
         セットごとの時刻は分からないため、休憩時間の分析には入りません。
       </p>
+      {wasOpened && state === "gone" && (
+        <p className="text-muted text-xs leading-relaxed">
+          開いた下書きは保存されずに閉じられました。もう一度開けます。
+        </p>
+      )}
       {error && <p className="text-warn text-sm">{error}</p>}
       {opened ? (
         <div className="flex flex-col gap-2">
           <p className="text-sm leading-relaxed">
-            トレーニング画面に下書きを開きました。まだ保存されていません。その画面で内容を確かめ、「変更を保存」を押すと記録されます。
+            {recorded
+              ? "トレーニング画面で保存され、記録されています。"
+              : "トレーニング画面に下書きを開きました。まだ保存されていません。その画面で内容を確かめ、「変更を保存」を押すと記録されます。"}
           </p>
           <div className="flex gap-2">
             <Button asChild variant="secondary" className="flex-1">
-              <Link href="/training/workout">トレーニング画面を開く</Link>
+              {recorded ? (
+                <Link href={`/report/${p.date}`}>その日の記録を開く</Link>
+              ) : (
+                <Link href="/training/workout">トレーニング画面を開く</Link>
+              )}
             </Button>
             <Button type="button" variant="ghost" onClick={onClose}>
               閉じる
@@ -350,7 +375,8 @@ export function ContestCard({
     setError(null);
     try {
       const r = contest ? await saveContest(p, contest) : null;
-      if (r) setOutcome(r);
+      if (r === "duplicate") setError("同じ名前・同じ日の大会がすでに登録されています");
+      else if (r) setOutcome(r);
       else setError("大会名と日付を確かめてください");
     } catch {
       setError("保存できませんでした。もう一度お試しください");

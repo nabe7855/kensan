@@ -178,6 +178,21 @@ export function useProposalActions() {
     [mark],
   );
 
+  /** Where an opened workout card stands now: still a draft, recorded, or thrown away. */
+  const workoutState = useCallback(
+    async (p: WorkoutProposal): Promise<"draft" | "saved" | "gone"> => {
+      if ((await readActiveWorkout())?.id === p.workout_id) return "draft";
+      if (!navigator.onLine) return "gone";
+      const { data } = await getSupabase()
+        .from("workouts")
+        .select("id")
+        .eq("id", p.workout_id)
+        .maybeSingle();
+      return data ? "saved" : "gone";
+    },
+    [],
+  );
+
   const saveTargets = useCallback(
     async (p: TargetProposal, rows: TargetRow[]): Promise<SaveOutcome | null> => {
       const checked = rows.map((r) => targetRow(r.day_type, r.kcal, r.protein_g, r.fat_g));
@@ -219,9 +234,21 @@ export function useProposalActions() {
   );
 
   const saveContest = useCallback(
-    async (p: ContestProposal, edited: ContestBase): Promise<SaveOutcome | null> => {
+    async (p: ContestProposal, edited: ContestBase): Promise<SaveOutcome | "duplicate" | null> => {
       const c = contestPayload({ ...edited, id: p.contest.id }, todayISO());
       if (!c) return null;
+      // Checked again here: the name or date may have been edited on the card.
+      const known = queryClient.getQueryData<Contest[]>(contestKeys.all) ?? [];
+      const twin = (x: { id: string; name: string; date: string }) =>
+        x.id !== c.id && x.date === c.date && x.name.trim() === c.name;
+      if (known.some(twin)) return "duplicate";
+      if (navigator.onLine) {
+        const { data } = await getSupabase()
+          .from("contests")
+          .select("id, name, date")
+          .eq("date", c.date);
+        if (data?.some(twin)) return "duplicate";
+      }
       queryClient.setQueryData<Contest[]>(contestKeys.all, (list = []) =>
         [...list.filter((x) => x.id !== c.id), { ...NO_DETAILS, ...c }].sort((a, b) =>
           a.date.localeCompare(b.date),
@@ -241,5 +268,14 @@ export function useProposalActions() {
     [mark, queryClient, userId, write],
   );
 
-  return { add, drop, saveCheckin, saveMeal, openWorkout, saveTargets, saveContest };
+  return {
+    add,
+    drop,
+    saveCheckin,
+    saveMeal,
+    openWorkout,
+    workoutState,
+    saveTargets,
+    saveContest,
+  };
 }
