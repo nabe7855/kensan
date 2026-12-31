@@ -21,6 +21,7 @@ import {
 } from "@/lib/ai/proposals";
 import { cn } from "@/lib/utils";
 import { dayLabel, field, Saved, Shell } from "./proposal-parts";
+import { ContestChangeCard, NoteCard, RoutineCard } from "./MoreCards";
 import { ContestCard, TargetsCard, WorkoutCard } from "./RecordCards";
 import {
   outcomeOf,
@@ -306,5 +307,9 @@ export function ProposalCard({
   if (proposal.kind === "meal") return <MealCard proposal={proposal} onClose={onClose} />;
   if (proposal.kind === "workout") return <WorkoutCard proposal={proposal} onClose={onClose} />;
   if (proposal.kind === "targets") return <TargetsCard proposal={proposal} onClose={onClose} />;
+  if (proposal.kind === "note") return <NoteCard proposal={proposal} onClose={onClose} />;
+  if (proposal.kind === "routine") return <RoutineCard proposal={proposal} onClose={onClose} />;
+  if (proposal.kind === "contest_change")
+    return <ContestChangeCard proposal={proposal} onClose={onClose} />;
   return <ContestCard proposal={proposal} onClose={onClose} />;
 }

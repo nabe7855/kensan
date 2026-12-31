@@ -15,6 +15,14 @@ import { SET_TYPES, type SetType } from "@/lib/strength";
 import { bodyweightOn, DEFAULT_REST_SEC, type ActiveWorkout } from "@/lib/workout";
 import type { ToolResult } from "./coach-tools";
 import { matchExercises } from "./match";
+import {
+  MORE_PROPOSAL_TOOLS,
+  moreProposals,
+  type ContestChangeProposal,
+  type MoreSources,
+  type NoteProposal,
+  type RoutineProposal,
+} from "./proposals-more";
 
 /*
  * Records made from chat. The AI only proposes: a proposal is checked here, goes back with the
@@ -127,7 +135,14 @@ export type TargetProposal = {
 export type ContestProposal = { id: string; kind: "contest"; contest: ContestBase };
 
 export type RecordProposal =
-  CheckinProposal | MealProposal | WorkoutProposal | TargetProposal | ContestProposal;
+  | CheckinProposal
+  | MealProposal
+  | WorkoutProposal
+  | TargetProposal
+  | ContestProposal
+  | NoteProposal
+  | RoutineProposal
+  | ContestChangeProposal;
 
 export const DAY_TYPE_LABELS: Record<DayType, string> = { train: "トレ日", off: "オフ日" };
 
@@ -308,6 +323,7 @@ export const PROPOSAL_TOOLS = [
       "本人が大会を「登録して」「追加して」と頼んだとき、その大会の確認カードを出す。保存はされず、本人がカードで確かめて保存する。大会名と日付は本人が言ったものだけ。すでにある大会の変更や削除には使わない（大会の画面を案内する）。",
     input_schema: toolSchema(ContestInput),
   },
+  ...MORE_PROPOSAL_TOOLS,
 ];
 export const PROPOSAL_TOOL_NAMES = PROPOSAL_TOOLS.map((t) => t.name);
 
@@ -329,7 +345,7 @@ export type ProposalSources = {
   workoutsOn: (date: string) => Promise<number>;
   targets: () => Promise<Target[]>;
   contests: () => Promise<{ name: string; date: string }[]>;
-};
+} & MoreSources;
 
 const r1 = (n: number) => Math.round(n * 10) / 10;
 const NEXT =
@@ -634,6 +650,19 @@ export function recordProposals(opts: {
     };
   }
 
+  const more = moreProposals({
+    today: opts.today,
+    proposals,
+    push: (p) => proposals.push(p),
+    newId,
+    no,
+    full,
+    dateProblem,
+    checkContest: (c) => contestPayload(c, opts.today),
+    next: NEXT,
+    sources: opts.sources,
+  });
+
   // The coach runs the tool calls of one reply at the same time. Cards are made one after
   // another, so two calls for the same thing can't both pass the checks above.
   let queue: Promise<unknown> = Promise.resolve();
@@ -650,6 +679,7 @@ export function recordProposals(opts: {
       if (name === "propose_workout") return await workout(raw);
       if (name === "propose_targets") return await targets(raw);
       if (name === "propose_contest") return await contest(raw);
+      if (more[name]) return await more[name](raw);
       return no("そのツールはありません");
     } catch (e) {
       console.error("proposal failed", name, e);
