@@ -11,6 +11,7 @@ import { jstMidnight, useSessions } from "@/lib/queries/training";
 import { weeklySetTotals } from "@/lib/weekly-sets";
 import { BodyHeatmap } from "./BodyHeatmap";
 import { ConditionHeatmap } from "./ConditionHeatmap";
+import { ExerciseListCard } from "./ExerciseListCard";
 import { PartSetsCard } from "./PartSetsCard";
 
 const WEEKS = 12;
@@ -73,6 +74,8 @@ export function AnalysisScreen() {
       </section>
 
       <PartSetsCard monday={thisMonday} today={today} />
+
+      <ExerciseListCard today={today} />
 
       <section className="surface px-3 py-4">
         <h2 className="text-muted mb-2 text-xs">今週の筋群別セット数（ウォームアップ除く）</h2>
