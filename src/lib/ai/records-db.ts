@@ -296,6 +296,32 @@ export function recordsFor(supabase: Supabase, userId: string) {
       return row?.ai_memory_suggest ?? true;
     },
 
+    /** Foods by name or everyday alias: the person's own and the shared ones. */
+    foodSearch: (query: string) =>
+      one<FoodHit[]>(
+        supabase
+          .from("foods")
+          .select("id, name, kcal, protein_g, fat_g, carb_g, unit_name, unit_grams, user_id")
+          .or(`user_id.is.null,user_id.eq.${userId}`)
+          .or(
+            ["name", "aliases"]
+              .map((c) => `${c}.ilike.%${query.replace(/[%_,().\\*"]/g, " ").trim()}%`)
+              .join(","),
+          )
+          .order("name")
+          .limit(60),
+      ),
+
+    /** Of these ids, the foods the person can use. */
+    foodsByIds: (ids: string[]) =>
+      one<FoodHit[]>(
+        supabase
+          .from("foods")
+          .select("id, name, kcal, protein_g, fat_g, carb_g, unit_name, unit_grams, user_id")
+          .or(`user_id.is.null,user_id.eq.${userId}`)
+          .in("id", ids),
+      ),
+
     /** Saved reports, newest first. A period can appear more than once: one row per version. */
     reviews: () =>
       one<ReviewRow[]>(
@@ -308,6 +334,18 @@ export function recordsFor(supabase: Supabase, userId: string) {
       ),
   };
 }
+
+export type FoodHit = {
+  id: string;
+  name: string;
+  kcal: number;
+  protein_g: number;
+  fat_g: number;
+  carb_g: number;
+  unit_name: string | null;
+  unit_grams: number | null;
+  user_id: string | null;
+};
 
 export type ReviewRow = {
   kind: string;

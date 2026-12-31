@@ -548,6 +548,31 @@ export const TOOLS = [
     },
   ),
   tool(
+    "search_foods",
+    "食品を名前で探す。食事の記録カード（propose_meal）を作る前に、食べたものごとに呼ぶ。本人が登録した食品が先に並ぶ。数値は 100 g あたり。見つからなければ別の呼び方で 1 回だけ探し直し、それでもなければ栄養を推測せず、食事タブで食品を追加するよう本人に伝える。",
+    z.object({ query: z.string().min(1).max(30).describe("食品名。例：鶏むね、ごはん、卵") }),
+    async ({ query }, { records }) => {
+      const hits = (await records.foodSearch(query))
+        .sort((a, b) => Number(!!b.user_id) - Number(!!a.user_id) || a.name.length - b.name.length)
+        .slice(0, 8);
+      return {
+        data: {
+          foods: hits.map((f) => ({
+            food_id: f.id,
+            name: f.name,
+            ...(f.user_id ? { registered_by_the_person: true } : {}),
+            per_100g: sumMacros([macrosFor(f, 100)]),
+            ...(f.unit_name && f.unit_grams
+              ? { one_unit: `1${f.unit_name} = ${f.unit_grams} g` }
+              : {}),
+          })),
+          ...(hits.length === 0 ? { note: "この名前の食品は見つかりませんでした" } : {}),
+        },
+        source: `食品「${query}」`,
+      };
+    },
+  ),
+  tool(
     "search_past_consultations",
     "過去のコーチとの会話をキーワードで探し、最近のレポート（週・月・期間指定の振り返り）も返す。「前に相談した〇〇」のときに使う。過去の回答にある数字は古いので、今の値は別のツールで確かめる。",
     z.object({ keyword: z.string().min(1).max(40) }),
