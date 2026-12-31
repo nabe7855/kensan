@@ -21,6 +21,8 @@ import { useSync } from "@/components/providers/SyncProvider";
 import { weightLabel } from "@/components/workout/SetTable";
 import { readActiveWorkout, saveActiveWorkout } from "@/lib/useActiveWorkout";
 import { workoutFromSaved } from "@/lib/workout";
+import { isLoadMode, loadModeLabel, type LoadMode } from "@/lib/load-context";
+import { useGyms } from "@/lib/queries/gyms";
 import type { Session } from "@/lib/sessions";
 import { cn } from "@/lib/utils";
 
@@ -70,6 +72,7 @@ export function DayReport({ date }: { date: string }) {
           title: partsText(sessionParts(s)) || "トレーニング",
           started_at: s.started_at,
           ended_at: s.ended_at,
+          gym_id: s.gym_id ?? null,
         },
         s.sets.map((x) => ({
           id: x.id,
@@ -81,6 +84,7 @@ export function DayReport({ date }: { date: string }) {
           rir: x.rir,
           done_at: x.done_at,
           bodyweight_kg: x.bodyweight_kg,
+          load_mode: x.load_mode ?? null,
         })),
       ),
     );
@@ -100,6 +104,8 @@ export function DayReport({ date }: { date: string }) {
   }
   const checkins = useCheckins(date, date);
   const sessions = useSessions(jstMidnight(date), jstMidnight(addDaysISO(date, 1)));
+  const gyms = useGyms();
+  const gymName = (id: string) => gyms.data?.find((g) => g.id === id)?.name;
   const meals = useDayMeals(date);
   const targets = useTargets();
   const override = useDayOverride(date);
@@ -207,6 +213,9 @@ export function DayReport({ date }: { date: string }) {
                           {Math.round(sessionVolume(s)).toLocaleString("ja-JP")}
                         </span>{" "}
                         kg ・ {working}セット
+                        {s.gym_id && gymName(s.gym_id) && (
+                          <span className="text-ghost"> ・ {gymName(s.gym_id)}</span>
+                        )}
                       </p>
                       <ul className="flex flex-col gap-2">
                         {exercisesOf(s).map((e) => {
@@ -214,7 +223,14 @@ export function DayReport({ date }: { date: string }) {
                           return (
                             <li key={e.exerciseId}>
                               <p className="flex items-baseline justify-between gap-2 text-base">
-                                {e.name}
+                                <span>
+                                  {e.name}
+                                  {isLoadMode(e.sets[0]?.load_mode) && (
+                                    <span className="text-ghost ml-1.5 text-xs">
+                                      {loadModeLabel(e.sets[0]!.load_mode as LoadMode)}
+                                    </span>
+                                  )}
+                                </span>
                                 {rest !== null && (
                                   <span className="num text-ghost text-xs">
                                     セット間 平均 {formatRest(rest)}

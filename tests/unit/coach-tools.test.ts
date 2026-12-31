@@ -148,6 +148,7 @@ const records = {
       .filter((x) => ids.includes(x.exercise_id)),
   trainedDates: async () => new Set(sessions.map(jst)),
   setTargets: async () => [{ key: "delt_mid", min_sets: 8, max_sets: 14 }],
+  gyms: async () => [{ id: "g1", name: "本店" }],
   overrides: async () => new Map(),
   meals: async (a: string, b: string) => inRange(meals, a, b),
   checkins: async (a: string, b: string) =>
@@ -408,6 +409,7 @@ describe("records access", () => {
       r.memories(),
       r.memorySuggest(),
       r.setTargets(),
+      r.gyms(),
     ]);
     expect(queries).toHaveLength(Object.keys(r).length);
     for (const q of queries) {

@@ -50,6 +50,8 @@ export type HistorySet = {
   rir: number | null;
   done_at: string | null;
   bodyweight_kg: number | null;
+  load_mode: string | null;
+  gym_id: string | null;
 };
 
 export const trainingKeys = {
@@ -99,18 +101,21 @@ export function useWorkouts(from: string, to: string) {
 }
 
 /** Recent logged sets for the given exercises (for "previous" ghosts and PR baselines). */
-export function fetchHistory(exerciseIds: string[]) {
-  return unwrap<HistorySet[]>(
+export async function fetchHistory(exerciseIds: string[]): Promise<HistorySet[]> {
+  const rows = await unwrap<
+    (Omit<HistorySet, "gym_id"> & { workouts: { gym_id: string | null } | null })[]
+  >(
     getSupabase()
       .from("workout_sets")
       .select(
-        "workout_id, exercise_id, set_no, set_type, weight_kg, reps, rir, done_at, bodyweight_kg",
+        "workout_id, exercise_id, set_no, set_type, weight_kg, reps, rir, done_at, bodyweight_kg, load_mode, workouts(gym_id)",
       )
       .in("exercise_id", exerciseIds)
       .not("done_at", "is", null)
       .order("done_at", { ascending: false })
       .limit(2000),
   );
+  return rows.map(({ workouts, ...s }) => ({ ...s, gym_id: workouts?.gym_id ?? null }));
 }
 
 export function useExerciseHistory(exerciseIds: string[]) {
@@ -165,7 +170,7 @@ export function useSessions(from: string, to: string) {
         getSupabase()
           .from("workouts")
           .select(
-            "id, started_at, ended_at, pump, soreness, joint, load_feel, pain_areas, workout_sets(id, exercise_id, set_no, set_type, weight_kg, reps, rir, is_pr, done_at, bodyweight_kg, exercises(name_ja, muscle_groups, prime_muscles, assist_muscles))",
+            "id, started_at, ended_at, pump, soreness, joint, load_feel, pain_areas, gym_id, workout_sets(id, exercise_id, set_no, set_type, weight_kg, reps, rir, is_pr, done_at, bodyweight_kg, load_mode, exercises(name_ja, muscle_groups, prime_muscles, assist_muscles, equipment))",
           )
           .gte("started_at", from)
           .lt("started_at", to)

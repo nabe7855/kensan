@@ -1,5 +1,6 @@
 import { mondayOf } from "@/lib/analysis";
 import { workoutDuration } from "@/lib/duration";
+import { assistKg, comparable, contextGroups, contextLabel } from "@/lib/load-context";
 import { exerciseDays, prHistory, repDropoff, restEffect } from "@/lib/exercise-analysis";
 import { detailLabel, detailSets, isDetailMuscle, type SetTarget } from "@/lib/muscle-detail";
 import { muscleLabel } from "@/lib/muscles";
@@ -74,9 +75,15 @@ export function setLine(s: SessionSet, interval: number | null): string {
     s.set_type === "normal"
       ? ""
       : (SET_TYPES.find((t) => t.key === s.set_type)?.label ?? s.set_type);
+  const assist = assistKg(s.weight_kg, s.bodyweight_kg);
   return [
     `${w}×${reps}`,
-    s.bodyweight_kg != null ? `(体重${s.bodyweight_kg}kg込み)` : "",
+    s.load_mode === "per_hand" ? "(片手ずつの重さ)" : s.load_mode === "total" ? "(両手の合計)" : "",
+    assist != null
+      ? `(体重${s.bodyweight_kg}kg−補助${assist}kg)`
+      : s.bodyweight_kg != null
+        ? `(体重${s.bodyweight_kg}kg込み)`
+        : "",
     s.rir != null ? `RIR${s.rir}` : "",
     type ? `[${type}]` : "",
     interval != null ? `(前のセットから${formatRest(interval)})` : "",
@@ -85,7 +92,10 @@ export function setLine(s: SessionSet, interval: number | null): string {
     .join(" ");
 }
 
-export function workoutDetail(session: Session) {
+export type GymName = (id: string) => string | undefined;
+const noGym: GymName = () => undefined;
+
+export function workoutDetail(session: Session, gymName: GymName = noGym) {
   const date = jstDate(session.started_at);
   const duration = session.ended_at
     ? workoutDuration(
@@ -99,6 +109,7 @@ export function workoutDetail(session: Session) {
     start: jstTime(session.started_at),
     minutes: duration?.minutes ?? null,
     ...(duration?.adjusted ? { minutes_note: "長い中断を除いた時間" } : {}),
+    gym: session.gym_id ? (gymName(session.gym_id) ?? "削除したジム") : null,
     parts: sessionParts(session, BODY_PARTS.length).map(partLabel),
     hard_sets: session.sets.filter(isHard).length,
     volume_kg: volume(session.sets),
@@ -127,11 +138,31 @@ export function workoutDetail(session: Session) {
 }
 
 /** One exercise over time: a row per day trained, plus the change across the period. */
-export function exerciseHistory(sessions: Session[], exerciseId: string, maxDays = 20) {
+export function exerciseHistory(
+  sessions: Session[],
+  exerciseId: string,
+  maxDays = 20,
+  gymName: GymName = noGym,
+) {
+  // Records written another way (or, for machines, at another gym) mean different numbers,
+  // so only the way used most recently is summarised; the others are listed, not mixed in.
+  const tagged = sessions.flatMap((w) =>
+    w.sets
+      .filter((x) => x.exercise_id === exerciseId)
+      .map((x) => ({ ...x, workout_id: w.id, gym_id: w.gym_id ?? null })),
+  );
+  const equipment = tagged[0]?.exercise?.equipment;
+  const groups = contextGroups(tagged, equipment);
+  const main = groups[0];
+  const kept = main ? comparable(tagged, main, equipment) : [];
+  const keptIds = new Set(kept.map((x) => x.id));
+  const way = (g: (typeof groups)[number]) => contextLabel(g, gymName) || "未設定";
   const days = [...sessions]
     .sort((a, b) => a.started_at.localeCompare(b.started_at))
     .flatMap((s) => {
-      const sets = exercisesOf(s).find((e) => e.exerciseId === exerciseId)?.sets;
+      const sets = exercisesOf(s)
+        .find((e) => e.exerciseId === exerciseId)
+        ?.sets.filter((x) => keptIds.has(x.id));
       if (!sets?.length) return [];
       const intervals = setIntervals(sets.map((x) => x.done_at));
       const hard = sets.filter(isHard);
@@ -151,11 +182,7 @@ export function exerciseHistory(sessions: Session[], exerciseId: string, maxDays
         },
       ];
     });
-  const analysed = exerciseDays(
-    sessions.flatMap((w) =>
-      w.sets.filter((x) => x.exercise_id === exerciseId).map((x) => ({ ...x, workout_id: w.id })),
-    ),
-  );
+  const analysed = exerciseDays(kept);
   const bestAt = analysed.reduce(
     (b, d, i) => (d.e1rmKg !== null && d.e1rmKg > (analysed[b]?.e1rmKg ?? 0) ? i : b),
     -1,
@@ -167,6 +194,20 @@ export function exerciseHistory(sessions: Session[], exerciseId: string, maxDays
   const diff = (a: number | null | undefined, b: number | null | undefined) =>
     a != null && b != null ? r1(b - a) : null;
   return {
+    ...(main && (groups.length > 1 || contextLabel(main, gymName))
+      ? { recorded_as: way(main) }
+      : {}),
+    ...(groups.length > 1
+      ? {
+          other_ways_not_included: groups.slice(1).map((g) => ({
+            recorded_as: way(g),
+            sets: g.sets,
+            last_date: g.lastAt ? jstDate(g.lastAt) : null,
+          })),
+          other_ways_note:
+            "ジム（マシン・ケーブル）や重さの書き方（両手の合計／片手ずつ）が違う記録は数字の意味が違うため、下の集計に入れていない。別の書き方の記録と重さを比べない",
+        }
+      : {}),
     days_trained: days.length,
     ...(days.length > maxDays ? { note: `新しい ${maxDays} 日分だけ表示` } : {}),
     days: days.slice(-maxDays),

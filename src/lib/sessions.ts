@@ -23,11 +23,13 @@ export type SessionSet = {
   is_pr: boolean;
   done_at: string | null;
   bodyweight_kg: number | null;
+  load_mode?: string | null;
   exercise: {
     name_ja: string;
     muscle_groups: string[];
     prime_muscles?: string[];
     assist_muscles?: string[];
+    equipment?: string | null;
   } | null;
 };
 
@@ -40,6 +42,7 @@ export type Session = {
   joint: number | null;
   load_feel: number | null;
   pain_areas?: string[];
+  gym_id?: string | null;
   sets: SessionSet[];
 };
 

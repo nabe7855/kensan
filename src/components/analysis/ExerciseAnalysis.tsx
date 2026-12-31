@@ -17,9 +17,11 @@ import {
   restEffect,
   type Metric,
 } from "@/lib/exercise-analysis";
+import { comparable, contextGroups, contextLabel } from "@/lib/load-context";
 import { assignmentOf, detailLabel } from "@/lib/muscle-detail";
 import { plateauNote } from "@/lib/plateau";
 import { addDaysISO, todayISO } from "@/lib/prep";
+import { useGyms } from "@/lib/queries/gyms";
 import { useExerciseHistory, useExercises } from "@/lib/queries/training";
 import { formatRest } from "@/lib/rest-timer";
 import { SET_TYPES } from "@/lib/strength";
@@ -96,8 +98,21 @@ export function ExerciseAnalysis({ exerciseId }: { exerciseId: string }) {
   const [metric, setMetric] = useState<Metric>("e1rm");
   const [period, setPeriod] = useState<(typeof PERIODS)[number]["key"]>("3m");
 
+  const gyms = useGyms();
+  const [picked, setPicked] = useState<string | null>(null);
+
   const exercise = exercises.data?.find((e) => e.id === exerciseId);
-  const all = useMemo(() => exerciseDays(history.data ?? []), [history.data]);
+  const equipment = exercise?.equipment;
+  // Records written a different way (or, for machines, at another gym) are never mixed.
+  const groups = useMemo(
+    () => contextGroups(history.data ?? [], equipment),
+    [history.data, equipment],
+  );
+  const group = groups.find((g) => g.key === picked) ?? groups[0];
+  const all = useMemo(
+    () => exerciseDays(group ? comparable(history.data ?? [], group, equipment) : []),
+    [history.data, group, equipment],
+  );
   const span = PERIODS.find((p) => p.key === period)!;
   const from = span.days === null ? "" : addDaysISO(todayISO(), -span.days);
   const days = all.filter((d) => d.date >= from);
@@ -139,6 +154,9 @@ export function ExerciseAnalysis({ exerciseId }: { exerciseId: string }) {
     );
   }
 
+  const gymName = (id: string) => gyms.data?.find((g) => g.id === id)?.name;
+  const groupLabel = (g: (typeof groups)[number]) =>
+    contextLabel(g, gymName) || (groups.length > 1 ? "未設定" : "");
   const muscles = assignmentOf(exercise);
   const own = exercise.user_id === userId;
   const meta = METRICS.find((m) => m.key === metric)!;
@@ -177,6 +195,23 @@ export function ExerciseAnalysis({ exerciseId }: { exerciseId: string }) {
           <MuscleEditor exercise={exercise} onClose={() => setEditingMuscles(false)} />
         )}
       </div>
+
+      {groups.length > 1 && group && (
+        <section className="flex flex-col gap-1.5">
+          <Chips
+            label="どの記録を見るか"
+            options={groups.map((g) => ({ key: g.key, label: groupLabel(g) }))}
+            value={group.key}
+            onChange={setPicked}
+          />
+          <Basis>
+            ジム（マシン・ケーブルの種目）や重さの書き方が違う記録は、数字の意味が違うため分けて出しています。
+          </Basis>
+        </section>
+      )}
+      {groups.length === 1 && group && groupLabel(group) && (
+        <p className="text-muted text-xs">{groupLabel(group)}の記録</p>
+      )}
 
       {all.length === 0 ? (
         <div className="surface px-4 py-4">
