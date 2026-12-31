@@ -6,15 +6,15 @@ import { useAppData } from "@/components/providers/AppDataProvider";
 import { lastWeekStart } from "@/lib/ai/checkin";
 import { mondayOf } from "@/lib/analysis";
 import { todayISO } from "@/lib/prep";
-import { useAiCheckins } from "@/lib/queries/ai";
+import { useAiReports } from "@/lib/queries/ai";
 
-/** Home links to the weekly check-in and the coach, only for people who turned AI on. */
+/** Home links to the reports and the coach, only for people who turned AI on. */
 export function CheckinCard() {
   const { aiEnabled } = useAppData();
-  const { data } = useAiCheckins();
+  const { data } = useAiReports();
   if (!aiEnabled) return null;
   const weekStart = lastWeekStart(mondayOf(todayISO()));
-  const done = data?.some((c) => c.week_start === weekStart);
+  const done = data?.some((c) => c.kind === "week" && c.period_start === weekStart);
 
   const row = "flex min-h-12 items-center gap-3 px-4 py-3 active:opacity-90";
   return (

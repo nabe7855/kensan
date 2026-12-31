@@ -21,7 +21,7 @@ export const MODELS: Record<AiFeature, AiModel> = {
 
 export const FEATURE_LABELS: Record<AiFeature, string> = {
   label: "栄養成分表示の読み取り",
-  checkin: "週の振り返り",
+  checkin: "レポートの振り返り",
   chat: "AI コーチ",
   peak: "大会前の確認",
 };

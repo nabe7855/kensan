@@ -162,6 +162,52 @@ export type Database = {
           },
         ]
       }
+      ai_reports: {
+        Row: {
+          applied_at: string | null
+          created_at: string
+          facts: NonNullable<Json>
+          id: string
+          is_partial: boolean
+          kcal_delta: number
+          kind: string
+          model: string
+          period_end: string
+          period_start: string
+          result: NonNullable<Json>
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          applied_at?: string | null
+          created_at?: string
+          facts: NonNullable<Json>
+          id?: string
+          is_partial?: boolean
+          kcal_delta?: number
+          kind: string
+          model: string
+          period_end: string
+          period_start: string
+          result: NonNullable<Json>
+          user_id?: string
+        }
+        Update: {
+          applied_at?: string | null
+          created_at?: string
+          facts?: NonNullable<Json>
+          id?: string
+          is_partial?: boolean
+          kcal_delta?: number
+          kind?: string
+          model?: string
+          period_end?: string
+          period_start?: string
+          result?: NonNullable<Json>
+          user_id?: string
+        }
+        Relationships: []
+      }
       ai_usage: {
         Row: {
           cost_usd: number
