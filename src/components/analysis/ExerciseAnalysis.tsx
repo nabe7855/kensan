@@ -17,7 +17,7 @@ import {
   restEffect,
   type Metric,
 } from "@/lib/exercise-analysis";
-import { muscleLabel } from "@/lib/muscles";
+import { assignmentOf, detailLabel } from "@/lib/muscle-detail";
 import { plateauNote } from "@/lib/plateau";
 import { addDaysISO, todayISO } from "@/lib/prep";
 import { useExerciseHistory, useExercises } from "@/lib/queries/training";
@@ -25,6 +25,7 @@ import { formatRest } from "@/lib/rest-timer";
 import { SET_TYPES } from "@/lib/strength";
 import { cn } from "@/lib/utils";
 import { MetricChart } from "./MetricChart";
+import { MuscleEditor } from "./MuscleEditor";
 
 const PERIODS = [
   { key: "3m", label: "3か月", days: 91 },
@@ -88,7 +89,8 @@ const Basis = ({ children }: { children: React.ReactNode }) => (
 
 /** One exercise: trends, bests, plateau, rep drop-off and rest, all from the logged sets. */
 export function ExerciseAnalysis({ exerciseId }: { exerciseId: string }) {
-  const { trainingPhase } = useAppData();
+  const { trainingPhase, userId } = useAppData();
+  const [editingMuscles, setEditingMuscles] = useState(false);
   const exercises = useExercises();
   const history = useExerciseHistory([exerciseId]);
   const [metric, setMetric] = useState<Metric>("e1rm");
@@ -137,7 +139,8 @@ export function ExerciseAnalysis({ exerciseId }: { exerciseId: string }) {
     );
   }
 
-  const [prime, ...assist] = exercise.muscle_groups;
+  const muscles = assignmentOf(exercise);
+  const own = exercise.user_id === userId;
   const meta = METRICS.find((m) => m.key === metric)!;
   const change = metricChange(days, metric);
   const best = bests(all);
@@ -154,11 +157,25 @@ export function ExerciseAnalysis({ exerciseId }: { exerciseId: string }) {
       <div className="flex flex-col">
         {back}
         <h1 className="text-xl font-bold">{exercise.name_ja}</h1>
-        <p className="text-muted text-xs">
-          {prime ? `主動筋 ${muscleLabel(prime)}` : "部位が未設定"}
-          {assist.length > 0 && `・補助 ${assist.map(muscleLabel).join("、")}`}
+        <p className="text-muted text-xs leading-relaxed">
+          {muscles.prime.length > 0
+            ? `主動筋 ${muscles.prime.map(detailLabel).join("、")}`
+            : "細かい部位が未設定"}
+          {muscles.assist.length > 0 && `・補助 ${muscles.assist.map(detailLabel).join("、")}`}
           {`・記録 ${all.length} 回`}
         </p>
+        {own && (
+          <button
+            type="button"
+            onClick={() => setEditingMuscles(true)}
+            className="text-muted h-12 w-fit text-sm underline underline-offset-4"
+          >
+            {muscles.prime.length > 0 ? "使う部位を変える" : "使う部位を決める"}
+          </button>
+        )}
+        {editingMuscles && (
+          <MuscleEditor exercise={exercise} onClose={() => setEditingMuscles(false)} />
+        )}
       </div>
 
       {all.length === 0 ? (

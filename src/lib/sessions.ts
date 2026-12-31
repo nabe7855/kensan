@@ -23,7 +23,12 @@ export type SessionSet = {
   is_pr: boolean;
   done_at: string | null;
   bodyweight_kg: number | null;
-  exercise: { name_ja: string; muscle_groups: string[] } | null;
+  exercise: {
+    name_ja: string;
+    muscle_groups: string[];
+    prime_muscles?: string[];
+    assist_muscles?: string[];
+  } | null;
 };
 
 export type Session = {

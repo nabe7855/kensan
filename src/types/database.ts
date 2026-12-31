@@ -427,6 +427,7 @@ export type Database = {
       }
       exercises: {
         Row: {
+          assist_muscles: string[]
           created_at: string
           equipment: string | null
           id: string
@@ -434,11 +435,13 @@ export type Database = {
           muscle_groups: string[]
           name_en: string | null
           name_ja: string
+          prime_muscles: string[]
           updated_at: string
           user_id: string | null
         }
         ComputedFields: never
         Insert: {
+          assist_muscles?: string[]
           created_at?: string
           equipment?: string | null
           id?: string
@@ -446,10 +449,12 @@ export type Database = {
           muscle_groups?: string[]
           name_en?: string | null
           name_ja: string
+          prime_muscles?: string[]
           updated_at?: string
           user_id?: string | null
         }
         Update: {
+          assist_muscles?: string[]
           created_at?: string
           equipment?: string | null
           id?: string
@@ -457,6 +462,7 @@ export type Database = {
           muscle_groups?: string[]
           name_en?: string | null
           name_ja?: string
+          prime_muscles?: string[]
           updated_at?: string
           user_id?: string | null
         }
@@ -713,6 +719,34 @@ export type Database = {
           id?: string
           name?: string
           order_idx?: number
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      muscle_set_targets: {
+        Row: {
+          created_at: string
+          key: string
+          max_sets: number
+          min_sets: number
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          key: string
+          max_sets: number
+          min_sets: number
+          updated_at?: string
+          user_id?: string
+        }
+        Update: {
+          created_at?: string
+          key?: string
+          max_sets?: number
+          min_sets?: number
           updated_at?: string
           user_id?: string
         }

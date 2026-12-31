@@ -259,7 +259,7 @@ export const TOOLS = [
   ),
   tool(
     "get_training_summary",
-    "期間のトレ回数・ハードセット数・ボリュームを、部位別と筋群別（主動筋と補助を別々）に集計。compare_from と compare_to を渡すと 2 つの期間の差も出る。今週と先週の比較などに使う。週は月曜始まり。",
+    "期間のトレ回数・ハードセット数・ボリュームを、部位別・筋群別・細かい部位別（胸の上中下、肩の前中後、広背筋など。主動筋と補助を別々）に集計。本人が決めた週の目標セット数も返す。compare_from と compare_to を渡すと 2 つの期間の差も出る。今週と先週の比較などに使う。週は月曜始まり。",
     z.object({
       from: DateStr,
       to: DateStr,
@@ -272,12 +272,13 @@ export const TOOLS = [
         throw new ToolProblem("compare_from と compare_to は両方渡してください");
       const before =
         a.compare_from && a.compare_to ? periodOf(a.compare_from, a.compare_to, 366) : null;
-      const lists = await Promise.all(
-        [current, ...(before ? [before] : [])].map((p) => records.sessions(p.from, p.to)),
-      );
+      const [targets, ...lists] = await Promise.all([
+        records.setTargets(),
+        ...[current, ...(before ? [before] : [])].map((p) => records.sessions(p.from, p.to)),
+      ]);
       const sessions = [...new Map(lists.flat().map((s) => [s.id, s])).values()];
       return {
-        data: comparePeriods(sessions, current, before, today),
+        data: comparePeriods(sessions, current, before, today, targets),
         source: `トレーニング集計 ${span(current)}${before ? `（比較 ${span(before)}）` : ""}`,
       };
     },

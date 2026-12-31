@@ -147,6 +147,7 @@ const records = {
       .flatMap((s) => s.sets.map((x) => ({ ...x, date: jst(s) })))
       .filter((x) => ids.includes(x.exercise_id)),
   trainedDates: async () => new Set(sessions.map(jst)),
+  setTargets: async () => [{ key: "delt_mid", min_sets: 8, max_sets: 14 }],
   overrides: async () => new Map(),
   meals: async (a: string, b: string) => inRange(meals, a, b),
   checkins: async (a: string, b: string) =>
@@ -261,6 +262,16 @@ describe("coach lookups", () => {
     expect(parts + 1).toBe(5);
     expect(d.difference.hard_sets_by_part).toMatchObject({ 背中: 2, 肩: 0 });
     expect(d.current.assist_muscle_sets).toEqual({ 二頭: 2, 三頭: 1 });
+    expect(d.current.detail_muscle_sets).toEqual([
+      { muscle: "上腕二頭筋", prime_sets: 0, assist_sets: 2, days: 0 },
+      { muscle: "上腕三頭筋", prime_sets: 0, assist_sets: 1, days: 0 },
+    ]);
+    const unset = d.current.sets_without_detail_muscle.reduce(
+      (n: number, u: { hard_sets: number }) => n + u.hard_sets,
+      0,
+    );
+    expect(unset).toBe(5);
+    expect(d.own_weekly_set_targets).toEqual({ "肩・中部": "8〜14（主動筋のセット）" });
   });
 
   it("現在の栄養目標: current, past and scheduled stay apart", async () => {
@@ -396,6 +407,7 @@ describe("records access", () => {
       r.reviews(),
       r.memories(),
       r.memorySuggest(),
+      r.setTargets(),
     ]);
     expect(queries).toHaveLength(Object.keys(r).length);
     for (const q of queries) {
