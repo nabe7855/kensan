@@ -16,13 +16,17 @@ import {
   type FoodFilter,
 } from "@/lib/queries/nutrition";
 import { cn } from "@/lib/utils";
+import type { PhotoItem } from "@/lib/ai/meal-photo";
 import { AmountEntry } from "./AmountEntry";
+import { MealPhotoButton, MealPhotoReview } from "./MealPhoto";
 import { NewFoodForm } from "./NewFoodForm";
 
 type Props = {
   slot: string;
   onClose: () => void;
   onAdd: (food: Food, grams: number) => void;
+  /** Several foods at once, as one write. Given where a meal can be read from a photo. */
+  onAddMany?: (items: { food: Food; grams: number }[]) => void;
 };
 
 function FoodRow({ food, onPick }: { food: Food; onPick: () => void }) {
@@ -94,7 +98,7 @@ const sameFilter = (a: FoodFilter, b: FoodFilter) =>
   a.kind === b.kind && (a.kind !== "group" || (b.kind === "group" && a.group === b.group));
 
 /** Search a food or dish (by name, food group or dish list), then enter the amount. Also creates "マイ食品". */
-export function FoodSheet({ slot, onClose, onAdd }: Props) {
+export function FoodSheet({ slot, onClose, onAdd, onAddMany }: Props) {
   const { userId } = useAppData();
   const { write } = useSync();
   const queryClient = useQueryClient();
@@ -105,6 +109,22 @@ export function FoodSheet({ slot, onClose, onAdd }: Props) {
   const frequent = useFrequentFoods();
   const [picked, setPicked] = useState<Food | null>(null);
   const [creating, setCreating] = useState(false);
+  const [photo, setPhoto] = useState<PhotoItem[] | null>(null);
+
+  if (photo && onAddMany) {
+    return (
+      <Sheet title={`${slot}に追加（写真から）`} onClose={onClose}>
+        <MealPhotoReview
+          items={photo}
+          onBack={() => setPhoto(null)}
+          onAdd={(items) => {
+            onAddMany(items);
+            onClose();
+          }}
+        />
+      </Sheet>
+    );
+  }
 
   if (picked) {
     return (
@@ -209,7 +229,8 @@ export function FoodSheet({ slot, onClose, onAdd }: Props) {
           </li>
         )}
       </ul>
-      <div className="border-border border-t py-3">
+      <div className="border-border flex flex-col gap-2 border-t py-3">
+        {onAddMany && <MealPhotoButton onRead={setPhoto} />}
         <Button variant="outline" className="text-accent w-full" onClick={() => setCreating(true)}>
           ＋ マイ食品を登録（パッケージの表示から）
         </Button>
