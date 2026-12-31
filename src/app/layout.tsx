@@ -1,20 +1,15 @@
 import type { Metadata, Viewport } from "next";
-import { Barlow_Condensed, Noto_Sans_JP } from "next/font/google";
+import localFont from "next/font/local";
+import "@fontsource-variable/noto-sans-jp/index.css";
 import "./globals.css";
 
-const barlow = Barlow_Condensed({
-  weight: ["500", "700"],
-  subsets: ["latin"],
+const barlow = localFont({
+  src: [
+    { path: "./fonts/barlow-condensed-latin-500-normal.woff2", weight: "500", style: "normal" },
+    { path: "./fonts/barlow-condensed-latin-700-normal.woff2", weight: "700", style: "normal" },
+  ],
   variable: "--font-barlow-condensed",
   display: "swap",
-});
-
-const notoSansJP = Noto_Sans_JP({
-  weight: ["400", "500", "700"],
-  subsets: ["latin"],
-  variable: "--font-noto-sans-jp",
-  display: "swap",
-  preload: false,
 });
 
 export const metadata: Metadata = {
@@ -35,7 +30,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="ja" className={`${barlow.variable} ${notoSansJP.variable}`}>
+    <html lang="ja" className={barlow.variable}>
       <body className="min-h-dvh">{children}</body>
     </html>
   );

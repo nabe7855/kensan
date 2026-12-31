@@ -42,6 +42,15 @@
 }
 
 @layer base {
+  :root {
+    --font-noto-sans-jp: "Noto Sans JP Variable";
+  }
+
+  .serif-jp {
+    font-family: "Noto Serif JP Variable", serif;
+    font-style: normal;
+  }
+
   * {
     border-color: var(--color-border);
   }

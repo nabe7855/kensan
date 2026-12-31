@@ -11,6 +11,12 @@ importers:
       '@anthropic-ai/sdk':
         specifier: ^1.9.0
         version: 1.9.0(zod@4.6.7)
+      '@fontsource-variable/noto-sans-jp':
+        specifier: 6.0.1
+        version: 6.0.1
+      '@fontsource-variable/noto-serif-jp':
+        specifier: 6.0.1
+        version: 6.0.1
       '@radix-ui/react-slot':
         specifier: 1.5.0
         version: 1.5.0(@types/react@19.3.0)(react@19.1.10)
@@ -506,6 +512,12 @@ packages:
     peerDependenciesMeta:
       '@noble/hashes':
         optional: true
+
+  '@fontsource-variable/noto-sans-jp@6.0.1':
+    resolution: {integrity: sha512-kb9740Yiw2GVmFrVT9wXOgDYWzOdd2MvpFECIf4QoY7e7SxZi0re1Txdz5ZESQ6+qw4O15auxJgV0V2tsddpUw==}
+
+  '@fontsource-variable/noto-serif-jp@6.0.1':
+    resolution: {integrity: sha512-ZI6N47bxIDWXyQhzdJXCUQU6L/is+OaNYmpr+Gkfc2TX7tmle0yiOHBA8c2f+uzEYrKfF8NDgxW6kbQlaBvdRQ==}
 
   '@humanfs/core@0.19.2':
     resolution: {integrity: sha512-UhXNm+CFMWcbChXywFwkmhqjs3PRCmcSa/hfBgLIb7oQ5HNb1wS0icWsGtSAUNgefHeI+eBrA8I1fxmbHsGdvA==}
@@ -3717,6 +3729,10 @@ snapshots:
   '@exodus/bytes@1.16.0(@noble/hashes@1.8.0)':
     optionalDependencies:
       '@noble/hashes': 1.8.0
+
+  '@fontsource-variable/noto-sans-jp@6.0.1': {}
+
+  '@fontsource-variable/noto-serif-jp@6.0.1': {}
 
   '@humanfs/core@0.19.2':
     dependencies:
