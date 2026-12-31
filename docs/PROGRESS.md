@@ -569,6 +569,20 @@
 - チャットからの記録（確認してから保存）
 - 複数の大会と年間計画
 
+## 2026-12-31 — ビルドを Google Fonts の取得に依存させない
+
+### やったこと
+- GitHub Actions の `pnpm build` が「An error occurred in `next/font`」でときどき落ちていた。`next/font/google` がビルドのたびに Google から woff2 を 254 個（約 14MB）取りに行き、1 つでも失敗すると落ちるため
+- 和文 2 書体は npm の Fontsource に切り替え（`@fontsource-variable/noto-sans-jp`、`@fontsource-variable/noto-serif-jp`）。Google が配っているのと同じ可変フォントの unicode-range 分割で、必要な文字のスライスだけ読み込むのは今までどおり。フォントは `node_modules` に入り、リポジトリには入らない
+- Barlow Condensed は `next/font/local`。latin の 500 / 700 の woff2 を `src/app/fonts/` に置いた（21KB と 22KB、OFL のライセンス文も同梱）
+- CSS 変数名（`--font-barlow-condensed`、`--font-noto-sans-jp`）、ウェイト、`display: swap` はそのまま。`serif.className` を使う側の変更もなし
+
+### 判断事項
+- 和文を `next/font/local` で持つ案は不採用。unicode-range 分割ができず、数 MB の書体を丸ごと読み込ませるか、14MB をリポジトリに入れることになる
+- CI に build のリトライを入れるだけの案も不採用。Google への依存が残る
+- Barlow Condensed は latin のみ（数字と英字ラベル用）。これまで定義だけされていた latin-ext・ベトナム語のスライスは外した
+- ビルド結果を起動して `/login` で確認：3 書体とも読み込まれ、外部への通信はなし。ログイン後の画面は未確認
+
 ## 2026-12-31 — チャットからの記録・その 1（改修指示書 段階 5）
 
 ### やったこと
