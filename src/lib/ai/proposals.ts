@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { weightLooksOff } from "@/lib/condition";
-import type { Contest } from "@/lib/contest";
+import type { ContestBase } from "@/lib/contest";
 import {
   carbsFromTarget,
   macrosFor,
@@ -124,7 +124,7 @@ export type TargetProposal = {
   reason: string;
 };
 
-export type ContestProposal = { id: string; kind: "contest"; contest: Contest };
+export type ContestProposal = { id: string; kind: "contest"; contest: ContestBase };
 
 export type RecordProposal =
   CheckinProposal | MealProposal | WorkoutProposal | TargetProposal | ContestProposal;
@@ -718,7 +718,7 @@ export function contestPayload(
     note?: string | null;
   },
   today: string,
-): Contest | null {
+): ContestBase | null {
   const text = (v: string | null | undefined, max: number) => {
     const t = (v ?? "").trim();
     return t.length > max ? undefined : t || null;

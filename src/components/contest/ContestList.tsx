@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { useAppData } from "@/components/providers/AppDataProvider";
 import { Button } from "@/components/ui/button";
-import { countdownLabel, type Contest } from "@/lib/contest";
+import { countdownLabel, NO_DETAILS, type Contest } from "@/lib/contest";
 import { todayISO } from "@/lib/prep";
 import { useContests } from "@/lib/queries/contests";
 import { cn } from "@/lib/utils";
@@ -14,15 +14,7 @@ import { useContestActions } from "./useContestActions";
 const field =
   "text-fg placeholder:text-ghost min-w-0 flex-1 bg-transparent text-right text-base focus:outline-none";
 
-function AddContest({
-  today,
-  initial,
-  onDone,
-}: {
-  today: string;
-  initial?: Partial<Contest>;
-  onDone: () => void;
-}) {
+function AddContest({ initial, onDone }: { initial?: Partial<Contest>; onDone: () => void }) {
   const { saveContest } = useContestActions();
   const [name, setName] = useState(initial?.name ?? "");
   const [date, setDate] = useState(initial?.date ?? "");
@@ -42,6 +34,7 @@ function AddContest({
           category: category.trim() || null,
           location: location.trim() || null,
           note: null,
+          ...NO_DETAILS,
         });
         onDone();
       }}
@@ -62,7 +55,6 @@ function AddContest({
         <input
           type="date"
           required
-          min={today}
           value={date}
           onChange={(e) => setDate(e.target.value)}
           className={cn(field, "num text-lg [color-scheme:dark]")}
@@ -157,7 +149,7 @@ export function ContestList() {
           </ul>
 
           {adding ? (
-            <AddContest today={today} initial={adding} onDone={() => setAdding(null)} />
+            <AddContest initial={adding} onDone={() => setAdding(null)} />
           ) : (
             <div className="flex flex-col gap-2">
               {prepMissing && (
@@ -171,6 +163,9 @@ export function ContestList() {
               )}
               <Button size="lg" onClick={() => setAdding({})}>
                 ＋ 大会を追加
+              </Button>
+              <Button asChild variant="secondary">
+                <Link href="/plan/year">年間計画</Link>
               </Button>
             </div>
           )}
@@ -191,8 +186,13 @@ export function ContestList() {
                     href={`/contest/${c.id}`}
                     className="surface text-muted flex min-h-12 items-center justify-between px-4 py-2 text-sm"
                   >
-                    <span className="truncate">{c.name}</span>
-                    <span className="num">{c.date.replaceAll("-", ".")}</span>
+                    <span className="flex min-w-0 flex-col">
+                      <span className="truncate">{c.name}</span>
+                      <span className="text-ghost truncate text-xs">
+                        {c.result ?? "結果は未設定"}
+                      </span>
+                    </span>
+                    <span className="num shrink-0">{c.date.replaceAll("-", ".")}</span>
                   </Link>
                 ))}
             </div>

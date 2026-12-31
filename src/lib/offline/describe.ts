@@ -21,6 +21,7 @@ const TABLES: Record<string, string> = {
   contests: "大会",
   contest_routines: "大会のルーティン",
   contest_checks: "大会のチェック",
+  season_phases: "年間計画",
   pose_photos: "ポーズ写真",
   ai_checkins: "週の振り返り",
   ai_reports: "レポート",

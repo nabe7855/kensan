@@ -20,7 +20,7 @@ import {
   type TargetRow,
   type WorkoutProposal,
 } from "@/lib/ai/proposals";
-import type { Contest } from "@/lib/contest";
+import { NO_DETAILS, type Contest, type ContestBase } from "@/lib/contest";
 import { mealLogId, type Target } from "@/lib/nutrition";
 import { todayISO } from "@/lib/prep";
 import { contestKeys } from "@/lib/queries/contests";
@@ -219,12 +219,15 @@ export function useProposalActions() {
   );
 
   const saveContest = useCallback(
-    async (p: ContestProposal, edited: Contest): Promise<SaveOutcome | null> => {
+    async (p: ContestProposal, edited: ContestBase): Promise<SaveOutcome | null> => {
       const c = contestPayload({ ...edited, id: p.contest.id }, todayISO());
       if (!c) return null;
       queryClient.setQueryData<Contest[]>(contestKeys.all, (list = []) =>
-        [...list.filter((x) => x.id !== c.id), c].sort((a, b) => a.date.localeCompare(b.date)),
+        [...list.filter((x) => x.id !== c.id), { ...NO_DETAILS, ...c }].sort((a, b) =>
+          a.date.localeCompare(b.date),
+        ),
       );
+      // A new contest: only what it is entered as. Goal and result are filled in on its screen.
       await write({ table: "contests", kind: "upsert", payload: { ...c, user_id: userId } });
       if (!navigator.onLine) return mark(p.id, "queued", { contest: c });
       const { data, error } = await getSupabase()
