@@ -2,6 +2,7 @@ import type { createClient } from "@/lib/supabase/server";
 import type { DayType, Target } from "@/lib/nutrition";
 import { addDaysISO } from "@/lib/prep";
 import { jstDate, type Session, type SessionSet } from "@/lib/sessions";
+import { MAX_MEMORIES, type Memory } from "./memory";
 import type { ConditionRow, HistoryRow, MealRow } from "./records";
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
@@ -252,6 +253,25 @@ export function recordsFor(supabase: Supabase, userId: string) {
           .order("created_at", { ascending: false })
           .limit(8),
       ),
+
+    /** What the person chose to have remembered, oldest first. */
+    memories: () =>
+      one<Memory[]>(
+        supabase
+          .from("ai_memories")
+          .select("id, category, content, source, created_at, updated_at")
+          .eq("user_id", userId)
+          .order("created_at")
+          .order("id")
+          .limit(MAX_MEMORIES),
+      ),
+
+    memorySuggest: async (): Promise<boolean> => {
+      const row = await one<{ ai_memory_suggest: boolean } | null>(
+        supabase.from("profiles").select("ai_memory_suggest").eq("user_id", userId).maybeSingle(),
+      );
+      return row?.ai_memory_suggest ?? true;
+    },
 
     reviews: () =>
       one<{ week_start: string; result: unknown }[]>(

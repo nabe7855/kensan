@@ -8,10 +8,16 @@ import { useAppData } from "@/components/providers/AppDataProvider";
 import { useSync } from "@/components/providers/SyncProvider";
 import { Button } from "@/components/ui/button";
 import { linkParts, MAX_MESSAGE_CHARS, splitSources, STARTERS } from "@/lib/ai/coach";
+import type { MemoryCandidate } from "@/lib/ai/memory";
+import { useMemoryCandidates } from "@/lib/queries/memories";
 import { messagesKey, useAiMessages, type AiMessage } from "@/lib/queries/ai";
+import { CandidateCard } from "@/components/memory/CandidateCard";
+import { useMemoryActions } from "@/components/memory/useMemoryActions";
 import { useMissingProfile } from "./useMissingProfile";
 
-async function ask(message: string): Promise<AiMessage[]> {
+type Answer = { messages: AiMessage[]; candidates: MemoryCandidate[] };
+
+async function ask(message: string): Promise<Answer> {
   const res = await fetch("/api/ai/chat", {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -19,10 +25,11 @@ async function ask(message: string): Promise<AiMessage[]> {
   });
   const json = (await res.json().catch(() => null)) as {
     messages?: AiMessage[];
+    candidates?: MemoryCandidate[];
     error?: string;
   } | null;
   if (!res.ok || !json?.messages) throw new Error(json?.error ?? "うまく答えられませんでした");
-  return json.messages;
+  return { messages: json.messages, candidates: json.candidates ?? [] };
 }
 
 /** Chat with the AI coach, which looks up the records each question needs on the server. */
@@ -32,6 +39,8 @@ export function CoachScreen() {
   const queryClient = useQueryClient();
   const messages = useAiMessages();
   const missingProfile = useMissingProfile();
+  const candidates = useMemoryCandidates();
+  const { save, addCandidates, dropCandidate } = useMemoryActions();
   const [text, setText] = useState("");
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -40,7 +49,7 @@ export function CoachScreen() {
   const list = messages.data ?? [];
   useEffect(() => {
     end.current?.scrollIntoView({ block: "end" });
-  }, [list.length, pending]);
+  }, [list.length, pending, candidates.length]);
 
   async function send(message: string) {
     const m = message.trim();
@@ -53,7 +62,8 @@ export function CoachScreen() {
       // The coach reads saved records, so send anything still on this device first.
       if (unsent > 0) await retry();
       const added = await ask(m);
-      queryClient.setQueryData<AiMessage[]>(messagesKey, (l = []) => [...l, ...added]);
+      queryClient.setQueryData<AiMessage[]>(messagesKey, (l = []) => [...l, ...added.messages]);
+      addCandidates(added.candidates);
     } catch (e) {
       setText(m);
       setError(e instanceof Error ? e.message : "うまく答えられませんでした");
@@ -63,7 +73,7 @@ export function CoachScreen() {
   }
 
   async function clear() {
-    if (!confirm("これまでの会話を消します。よろしいですか？")) return;
+    if (!confirm("これまでの会話を消します。コーチの記憶は残ります。よろしいですか？")) return;
     queryClient.setQueryData<AiMessage[]>(messagesKey, []);
     await write({ table: "ai_messages", kind: "delete", match: { user_id: userId } });
   }
@@ -86,11 +96,16 @@ export function CoachScreen() {
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between">
         <h1 className="text-xl font-bold">AI コーチ</h1>
-        {list.length > 0 && (
-          <Button variant="ghost" onClick={() => void clear()}>
-            会話を消す
+        <div className="flex">
+          <Button asChild variant="ghost">
+            <Link href="/coach/memory">記憶</Link>
           </Button>
-        )}
+          {list.length > 0 && (
+            <Button variant="ghost" onClick={() => void clear()}>
+              会話を消す
+            </Button>
+          )}
+        </div>
       </div>
       <p className="text-muted text-xs leading-relaxed">
         質問に必要な記録（トレ・食事・体調・目標・大会）を調べて答えます。AI
@@ -139,6 +154,18 @@ export function CoachScreen() {
             ))}
           </div>
         )}
+        {!pending &&
+          candidates.map((c) => (
+            <CandidateCard
+              key={c.id}
+              candidate={c}
+              onDrop={() => dropCandidate(c.id)}
+              onSave={(m) => {
+                dropCandidate(c.id);
+                void save(m);
+              }}
+            />
+          ))}
         <div ref={end} />
       </div>
 
