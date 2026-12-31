@@ -124,7 +124,7 @@ export function CoachScreen() {
       </div>
       <p className="text-muted text-xs leading-relaxed">
         質問に必要な記録（トレ・食事・体調・目標・大会）を調べて答えます。「今朝
-        72.3kg、記録して」のように頼むと、体重・コンディション・食事の確認カードを出します。AI
+        72.3kg、記録して」のように頼むと、体重・コンディション・食事・終えたトレーニング・栄養目標・大会の確認カードを出します。AI
         の回答です。体調や痛みの不安は専門家に相談してください。
       </p>
       {missingProfile && (

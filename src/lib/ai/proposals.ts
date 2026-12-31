@@ -1,8 +1,20 @@
 import { z } from "zod";
 import { weightLooksOff } from "@/lib/condition";
-import { macrosFor, sumMacros, type Macros } from "@/lib/nutrition";
+import type { Contest } from "@/lib/contest";
+import {
+  carbsFromTarget,
+  macrosFor,
+  sumMacros,
+  targetFor,
+  type DayType,
+  type Macros,
+  type Target,
+} from "@/lib/nutrition";
 import { addDaysISO } from "@/lib/prep";
+import { SET_TYPES, type SetType } from "@/lib/strength";
+import { bodyweightOn, DEFAULT_REST_SEC, type ActiveWorkout } from "@/lib/workout";
 import type { ToolResult } from "./coach-tools";
+import { matchExercises } from "./match";
 
 /*
  * Records made from chat. The AI only proposes: a proposal is checked here, goes back with the
@@ -15,6 +27,14 @@ export const PROPOSAL_DAYS = 7;
 export const MAX_PROPOSALS = 3;
 export const MAX_MEAL_ITEMS = 12;
 export const MAX_GRAMS = 2000;
+export const MAX_WORKOUT_EXERCISES = 15;
+export const MAX_EXERCISE_SETS = 12;
+/** Longer than this is not one workout (the app reads a longer gap as a break). */
+export const MAX_WORKOUT_MIN = 180;
+export const MIN_TARGET_KCAL = 800;
+export const MAX_TARGET_KCAL = 8000;
+/** A contest can be written this many days back or ahead. */
+export const CONTEST_DAYS = 365 * 5;
 
 const BOWELS = ["good", "normal", "bad"] as const;
 const SALTS = ["low", "normal", "high"] as const;
@@ -65,7 +85,51 @@ export type MealProposal = {
   existing: { eaten: boolean; items: number } | null;
 };
 
-export type RecordProposal = CheckinProposal | MealProposal;
+export type WorkoutSet = {
+  id: string;
+  set_type: SetType;
+  /** The whole load: for a bodyweight set, body weight plus what was added. */
+  weight_kg: number;
+  reps: number;
+  rir: number | null;
+  /** Body weight inside `weight_kg`, for a bodyweight set. */
+  bodyweight_kg: number | null;
+};
+export type WorkoutProposal = {
+  id: string;
+  kind: "workout";
+  date: string;
+  /** Fixed here, so opening the card twice can't make two workouts. */
+  workout_id: string;
+  /** HH:MM in Japan time and length in minutes, only when the person said them. */
+  start: string | null;
+  minutes: number | null;
+  exercises: { exercise_id: string; name: string; sets: WorkoutSet[] }[];
+  /** Workouts already recorded that day; this one is added beside them. */
+  same_day: number;
+  /** The body weight used for bodyweight sets, and the day it was recorded. */
+  bodyweight: { kg: number; date: string } | null;
+};
+
+export type TargetRow = Macros & { day_type: DayType };
+export type TargetProposal = {
+  id: string;
+  kind: "targets";
+  /** The day the new target starts: the day it was proposed. */
+  date: string;
+  rows: TargetRow[];
+  /** What each of those day types has now, when it has one. */
+  current: TargetRow[];
+  /** One sentence on why, shown on the card. */
+  reason: string;
+};
+
+export type ContestProposal = { id: string; kind: "contest"; contest: Contest };
+
+export type RecordProposal =
+  CheckinProposal | MealProposal | WorkoutProposal | TargetProposal | ContestProposal;
+
+export const DAY_TYPE_LABELS: Record<DayType, string> = { train: "トレ日", off: "オフ日" };
 
 export const CHECKIN_LABELS: Record<CheckinKey, string> = {
   weight_kg: "体重",
@@ -132,6 +196,81 @@ const MealInput = z.object({
     .max(MAX_MEAL_ITEMS),
 });
 
+const Time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+const SET_TYPE_KEYS = SET_TYPES.map((t) => t.key) as [SetType, ...SetType[]];
+
+const WorkoutInput = z.object({
+  date: DateStr,
+  start_time: Time.optional().describe("始めた時刻 HH:MM。本人が言ったときだけ"),
+  minutes: z
+    .number()
+    .int()
+    .min(5)
+    .max(MAX_WORKOUT_MIN)
+    .optional()
+    .describe("かかった時間（分）。本人が言ったときだけ"),
+  exercises: z
+    .array(
+      z.object({
+        exercise: z.string().min(1).max(40).describe("種目名。本人の言い方のままでよい"),
+        sets: z
+          .array(
+            z.object({
+              weight_kg: z
+                .number()
+                .min(-200)
+                .max(1000)
+                .optional()
+                .describe(
+                  "重さ kg。bodyweight が true のときは加重分（補助なら負の数、なければ省く）",
+                ),
+              reps: z.number().int().min(1).max(200),
+              rir: z.number().int().min(0).max(10).optional().describe("本人が言ったときだけ"),
+              type: z
+                .enum(SET_TYPE_KEYS)
+                .optional()
+                .describe("ウォームアップなど。言わなければ省く"),
+              bodyweight: z
+                .boolean()
+                .optional()
+                .describe("懸垂・ディップスなど、体重が負荷になるセットなら true"),
+            }),
+          )
+          .min(1)
+          .max(MAX_EXERCISE_SETS)
+          .describe("1 セットずつ。「3 セット」と言われたら同じ内容を 3 つ"),
+      }),
+    )
+    .min(1)
+    .max(MAX_WORKOUT_EXERCISES),
+});
+
+const Grams = (max: number) => z.number().min(0).max(max);
+const TargetInput = z.object({
+  rows: z
+    .array(
+      z.object({
+        day_type: z.enum(["train", "off"]).describe("train = トレ日、off = オフ日"),
+        kcal: z.number().min(MIN_TARGET_KCAL).max(MAX_TARGET_KCAL),
+        protein_g: Grams(500),
+        fat_g: Grams(300),
+      }),
+    )
+    .min(1)
+    .max(2)
+    .describe("変える日の種類ごとに 1 つ。炭水化物はアプリが残りから計算する"),
+  reason: z.string().min(1).max(120).describe("なぜこの数字にするのかを一文で。カードに出る"),
+});
+
+const Short = (max: number) => z.string().trim().min(1).max(max);
+const ContestInput = z.object({
+  name: Short(60).describe("大会名"),
+  date: DateStr,
+  category: Short(40).optional().describe("出場カテゴリー。本人が言ったときだけ"),
+  location: Short(60).optional().describe("場所。本人が言ったときだけ"),
+  note: Short(300).optional(),
+});
+
 function toolSchema(input: z.ZodObject) {
   const { $schema: _schema, ...schema } = z.toJSONSchema(input, { io: "input" });
   void _schema;
@@ -151,6 +290,24 @@ export const PROPOSAL_TOOLS = [
       "本人が食べたものを「記録して」と言ったとき、その食事の確認カードを出す。保存はされず、本人がカードで確かめて保存する。先に search_foods で食品を探し、その food_id を使う。見つからない食品は入れず、本人に伝える。量を言っていない食品は、聞き返すか、単位（1 個など）が分かるときだけその g を使う。",
     input_schema: toolSchema(MealInput),
   },
+  {
+    name: "propose_workout",
+    description:
+      "本人が、もう終えたトレーニングを「記録して」と言ったとき、その内容の確認カードを出す。保存はされず、本人がカードからトレーニング画面に開いて確かめ、そこで保存する。種目・重さ・回数・セット数は本人が言ったものだけ。重さや回数を言っていない種目は入れずに聞き返す。これからやる予定のメニューには使わない。",
+    input_schema: toolSchema(WorkoutInput),
+  },
+  {
+    name: "propose_targets",
+    description:
+      "本人が栄養目標（1 日のカロリー・たんぱく質・脂質）を「変えて」「設定して」と頼んだとき、新しい目標の確認カードを出す。保存はされず、本人がカードで確かめて保存する。数字は本人が言ったものか、アプリの数字（get_nutrition_targets など）から本人と決めたものだけ。先に get_nutrition_targets で今の目標を見る。",
+    input_schema: toolSchema(TargetInput),
+  },
+  {
+    name: "propose_contest",
+    description:
+      "本人が大会を「登録して」「追加して」と頼んだとき、その大会の確認カードを出す。保存はされず、本人がカードで確かめて保存する。大会名と日付は本人が言ったものだけ。すでにある大会の変更や削除には使わない（大会の画面を案内する）。",
+    input_schema: toolSchema(ContestInput),
+  },
 ];
 export const PROPOSAL_TOOL_NAMES = PROPOSAL_TOOLS.map((t) => t.name);
 
@@ -166,6 +323,12 @@ export type ProposalSources = {
   meals: (date: string) => Promise<{ slot: string; eaten_at: string | null; items: unknown[] }[]>;
   /** Foods the person can use (their own and the shared ones) among these ids. */
   foodsByIds: (ids: string[]) => Promise<ProposalFood[]>;
+  /** Exercises the person can use (their own and the shared ones). */
+  exercises: () => Promise<{ id: string; name_ja: string; name_en: string | null }[]>;
+  /** How many workouts one day already has. */
+  workoutsOn: (date: string) => Promise<number>;
+  targets: () => Promise<Target[]>;
+  contests: () => Promise<{ name: string; date: string }[]>;
 };
 
 const r1 = (n: number) => Math.round(n * 10) / 10;
@@ -305,10 +468,179 @@ export function recordProposals(opts: {
     };
   }
 
+  const full = () =>
+    proposals.length >= MAX_PROPOSALS
+      ? no(`カードは一度に ${MAX_PROPOSALS} 件までです。残りは次のメッセージで。${NEXT}`)
+      : null;
+
+  async function workout(raw: unknown): Promise<ToolResult> {
+    const parsed = WorkoutInput.safeParse(clean(raw));
+    if (!parsed.success)
+      return no(
+        `入力が正しくありません。種目は ${MAX_WORKOUT_EXERCISES} 個まで、1 種目 ${MAX_EXERCISE_SETS} セットまで、回数は 1 以上、時間は 5〜${MAX_WORKOUT_MIN} 分です`,
+      );
+    const { date, start_time, minutes, exercises } = parsed.data;
+    const problem = dateProblem(date);
+    if (problem) return no(problem);
+    if (proposals.some((p) => p.kind === "workout" && p.date === date))
+      return no(`その日のトレーニングのカードはもう出しています。${NEXT}`);
+    const limit = full();
+    if (limit) return limit;
+
+    const all = await opts.sources.exercises();
+    const usesBody = exercises.some((e) => e.sets.some((s) => s.bodyweight));
+    const body = usesBody
+      ? bodyweightOn(
+          (await opts.sources.checkins(addDaysISO(date, -14), date)).map((c) => ({
+            date: c.date,
+            weight_kg: typeof c.weight_kg === "number" ? c.weight_kg : null,
+          })),
+          date,
+        )
+      : null;
+    if (usesBody && !body)
+      return no(
+        "体重の記録が直近 2 週間にないため、自重のセットの重さを決められません。先に体重を記録するか、トレーニング画面で入れるよう案内してください",
+      );
+
+    const list: WorkoutProposal["exercises"] = [];
+    for (const e of exercises) {
+      const hits = matchExercises(all, e.exercise);
+      if (hits.length === 0)
+        return no(
+          `「${e.exercise}」に合う種目が登録されていません。別の呼び方がないか本人に聞くか、種目を先に追加するよう案内してください`,
+        );
+      if (hits.length > 1)
+        return no(
+          `「${e.exercise}」に合う種目が複数あります：${hits
+            .slice(0, 6)
+            .map((h) => h.name_ja)
+            .join("、")}。どれか本人に確かめ、その名前で呼び直してください`,
+        );
+      const hit = hits[0]!;
+      if (list.some((x) => x.exercise_id === hit.id))
+        return no(`「${hit.name_ja}」が 2 回入っています。1 つにまとめてください`);
+      const sets: WorkoutSet[] = [];
+      for (const s of e.sets) {
+        if (!s.bodyweight && s.weight_kg === undefined)
+          return no(`「${hit.name_ja}」の重さが分かりません。本人に聞いてください`);
+        const weight = s.bodyweight ? r1(body!.kg + (s.weight_kg ?? 0)) : r1(s.weight_kg!);
+        if (weight < 0 || (s.bodyweight && weight <= 0))
+          return no(`「${hit.name_ja}」の重さが正しくありません`);
+        sets.push({
+          id: newId(),
+          set_type: s.type ?? "normal",
+          weight_kg: weight,
+          reps: s.reps,
+          rir: s.rir ?? null,
+          bodyweight_kg: s.bodyweight ? body!.kg : null,
+        });
+      }
+      list.push({ exercise_id: hit.id, name: hit.name_ja, sets });
+    }
+
+    const same_day = await opts.sources.workoutsOn(date);
+    proposals.push({
+      id: newId(),
+      kind: "workout",
+      date,
+      workout_id: newId(),
+      start: start_time ?? null,
+      minutes: minutes ?? null,
+      exercises: list,
+      same_day,
+      bodyweight: body,
+    });
+    return {
+      content: `確認カードを回答の下に表示します。まだ保存されていません。本人がカードからトレーニング画面に開き、そこで確かめて保存します。入れた種目：${list
+        .map((x) => `${x.name}（${x.sets.length} セット）`)
+        .join("、")}。${
+        start_time && minutes ? "" : "始めた時刻とかかった時間は、カードで本人が入れます。"
+      }${same_day > 0 ? "その日にはすでにトレーニングの記録があり、別の記録として追加されます。" : ""}${NEXT}`,
+      isError: false,
+      source: null,
+    };
+  }
+
+  async function targets(raw: unknown): Promise<ToolResult> {
+    const parsed = TargetInput.safeParse(clean(raw));
+    if (!parsed.success)
+      return no(
+        `入力が正しくありません。カロリーは ${MIN_TARGET_KCAL}〜${MAX_TARGET_KCAL} kcal、理由は一文で入れてください`,
+      );
+    const { reason } = parsed.data;
+    if (new Set(parsed.data.rows.map((r) => r.day_type)).size !== parsed.data.rows.length)
+      return no("同じ日の種類が 2 回入っています");
+    if (proposals.some((p) => p.kind === "targets"))
+      return no(`栄養目標のカードはもう出しています。${NEXT}`);
+    const limit = full();
+    if (limit) return limit;
+
+    const rows: TargetRow[] = [];
+    for (const r of parsed.data.rows) {
+      const row = targetRow(r.day_type, r.kcal, r.protein_g, r.fat_g);
+      if (!row)
+        return no(
+          `${DAY_TYPE_LABELS[r.day_type]}は、たんぱく質と脂質だけでカロリーを超えています。数字を本人と確かめてください`,
+        );
+      rows.push(row);
+    }
+    const all = await opts.sources.targets();
+    const current = rows
+      .map((r) => targetFor(all, opts.today, r.day_type))
+      .filter((t): t is Target => t !== null)
+      .map(({ day_type, kcal, protein_g, fat_g, carb_g }) => ({
+        day_type,
+        kcal,
+        protein_g,
+        fat_g,
+        carb_g,
+      }));
+    const same = (a: TargetRow, b: TargetRow) =>
+      a.kcal === b.kcal && a.protein_g === b.protein_g && a.fat_g === b.fat_g;
+    if (rows.every((r) => current.some((c) => c.day_type === r.day_type && same(c, r))))
+      return no("今の目標と同じです。変えるところがありません");
+
+    proposals.push({ id: newId(), kind: "targets", date: opts.today, rows, current, reason });
+    return {
+      content: `確認カードを回答の下に表示します。まだ保存されていません。アプリが計算した炭水化物：${rows
+        .map((r) => `${DAY_TYPE_LABELS[r.day_type]} ${r.carb_g} g`)
+        .join("、")}。保存すると今日からの目標になり、これまでの目標は履歴に残ります。${NEXT}`,
+      isError: false,
+      source: null,
+    };
+  }
+
+  async function contest(raw: unknown): Promise<ToolResult> {
+    const parsed = ContestInput.safeParse(clean(raw));
+    if (!parsed.success) return no("入力が正しくありません。大会名と日付（YYYY-MM-DD）が必要です");
+    const c = contestPayload({ id: newId(), ...parsed.data }, opts.today);
+    if (!c) return no("大会の日付が離れすぎています。日付を本人に確かめてください");
+    if (proposals.some((p) => p.kind === "contest" && p.contest.date === c.date))
+      return no(`その日の大会のカードはもう出しています。${NEXT}`);
+    const limit = full();
+    if (limit) return limit;
+    const there = await opts.sources.contests();
+    if (there.some((x) => x.date === c.date && x.name.trim() === c.name))
+      return no("同じ名前・同じ日の大会がすでに登録されています");
+    proposals.push({ id: newId(), kind: "contest", contest: c });
+    const sameDay = there.filter((x) => x.date === c.date).length;
+    return {
+      content: `確認カードを回答の下に表示します。まだ保存されていません。${
+        sameDay > 0 ? "同じ日に別の大会が登録されています。そのことを一言伝えてください。" : ""
+      }${c.date < opts.today ? "過去の日付なので、終わった大会として登録されます。" : ""}${NEXT}`,
+      isError: false,
+      source: null,
+    };
+  }
+
   async function run(name: string, raw: unknown): Promise<ToolResult> {
     try {
       if (name === "propose_checkin") return await checkin(raw);
       if (name === "propose_meal") return await meal(raw);
+      if (name === "propose_workout") return await workout(raw);
+      if (name === "propose_targets") return await targets(raw);
+      if (name === "propose_contest") return await contest(raw);
       return no("そのツールはありません");
     } catch (e) {
       console.error("proposal failed", name, e);
@@ -344,4 +676,92 @@ export function mealItemsValid(items: { grams: number }[]): boolean {
     items.length <= MAX_MEAL_ITEMS &&
     items.every((i) => Number.isFinite(i.grams) && i.grams >= 1 && i.grams <= MAX_GRAMS)
   );
+}
+
+/** One day type's target the way the app sets it: kcal, P and F given, carbs filling the rest. */
+export function targetRow(
+  dayType: DayType,
+  kcal: number,
+  proteinG: number,
+  fatG: number,
+): TargetRow | null {
+  const ok = (n: number, max: number) => Number.isFinite(n) && n >= 0 && n <= max;
+  if (!ok(proteinG, 500) || !ok(fatG, 300)) return null;
+  if (!Number.isFinite(kcal) || kcal < MIN_TARGET_KCAL || kcal > MAX_TARGET_KCAL) return null;
+  if (proteinG * 4 + fatG * 9 > kcal) return null;
+  return {
+    day_type: dayType,
+    kcal: Math.round(kcal),
+    protein_g: r1(proteinG),
+    fat_g: r1(fatG),
+    carb_g: carbsFromTarget(Math.round(kcal), r1(proteinG), r1(fatG)),
+  };
+}
+
+/** A contest that can be saved, after the person's edits. Null when a field is not usable. */
+export function contestPayload(
+  c: {
+    id: string;
+    name: string;
+    date: string;
+    category?: string | null;
+    location?: string | null;
+    note?: string | null;
+  },
+  today: string,
+): Contest | null {
+  const text = (v: string | null | undefined, max: number) => {
+    const t = (v ?? "").trim();
+    return t.length > max ? undefined : t || null;
+  };
+  const name = text(c.name, 60);
+  const category = text(c.category, 40);
+  const location = text(c.location, 60);
+  const note = text(c.note, 300);
+  if (!name || category === undefined || location === undefined || note === undefined) return null;
+  if (!isDate(c.date)) return null;
+  if (c.date < addDaysISO(today, -CONTEST_DAYS) || c.date > addDaysISO(today, CONTEST_DAYS))
+    return null;
+  return { id: c.id, name, date: c.date, category, location, note };
+}
+
+/**
+ * The proposed workout as a finished one reopened for editing, so the workout screen checks and
+ * saves it the way it saves any other. Each set's own time is unknown, so all of them carry the
+ * finish time: nothing reads that as rest. Null until the start and length are usable.
+ */
+export function workoutDraft(
+  p: WorkoutProposal,
+  start: string | null,
+  minutes: number | null,
+  now: Date = new Date(),
+): ActiveWorkout | null {
+  const startedAt = eatenAtISO(p.date, start);
+  if (!startedAt || minutes === null || !Number.isInteger(minutes)) return null;
+  if (minutes < 5 || minutes > MAX_WORKOUT_MIN) return null;
+  const end = new Date(startedAt).getTime() + minutes * 60_000;
+  if (end > now.getTime()) return null;
+  const endedAt = new Date(end).toISOString();
+  return {
+    id: p.workout_id,
+    routineId: null,
+    title: "トレーニング",
+    startedAt,
+    current: 0,
+    rest: null,
+    editing: { endedAt, savedSetIds: [] },
+    exercises: p.exercises.map((e) => ({
+      exerciseId: e.exercise_id,
+      restSec: DEFAULT_REST_SEC,
+      sets: e.sets.map((s) => ({
+        id: s.id,
+        setType: s.set_type,
+        weight: String(s.weight_kg),
+        reps: String(s.reps),
+        rir: s.rir === null ? "" : String(s.rir),
+        doneAt: endedAt,
+        bw: s.bodyweight_kg,
+      })),
+    })),
+  };
 }

@@ -1,7 +1,6 @@
 "use client";
 
 import { X } from "lucide-react";
-import Link from "next/link";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
@@ -20,82 +19,22 @@ import {
   type CheckinProposal,
   type MealProposal,
 } from "@/lib/ai/proposals";
-import { todayISO } from "@/lib/prep";
 import { cn } from "@/lib/utils";
-import { useProposalActions, type SaveOutcome, type StoredProposal } from "./useProposals";
-
-const WEEKDAYS = "日月火水木金土";
-const dayLabel = (date: string) => {
-  const today = todayISO();
-  const md = `${Number(date.slice(5, 7))}/${Number(date.slice(8))}（${WEEKDAYS[new Date(`${date}T00:00:00Z`).getUTCDay()]}）`;
-  return date === today ? `今日 ${md}` : md;
-};
-
-const OUTCOME: Record<SaveOutcome, string> = {
-  confirmed: "保存しました。保存された内容を読み直して、確認できています",
-  queued: "この端末に保存しました。通信が戻ると送信されます",
-  unconfirmed: "保存の確認ができませんでした。リンク先の画面で内容を確かめてください",
-};
-
-function Shell({
-  label,
-  title,
-  children,
-}: {
-  label: string;
-  title: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <section
-      aria-label={label}
-      className="surface border-l-accent flex flex-col gap-3 border-l-2 px-4 py-4"
-    >
-      <div className="flex flex-col gap-0.5">
-        <p className="text-muted text-xs">この内容で記録しますか？ まだ保存していません</p>
-        <h2 className="text-base font-bold">{title}</h2>
-      </div>
-      {children}
-    </section>
-  );
-}
-
-function Saved({
-  outcome,
-  href,
-  link,
-  onClose,
-}: {
-  outcome: SaveOutcome;
-  href: string;
-  link: string;
-  onClose: () => void;
-}) {
-  return (
-    <div className="flex flex-col gap-2">
-      <p className={cn("text-sm leading-relaxed", outcome === "unconfirmed" && "text-warn")}>
-        {OUTCOME[outcome]}
-      </p>
-      <div className="flex gap-2">
-        <Button asChild variant="secondary" className="flex-1">
-          <Link href={href}>{link}</Link>
-        </Button>
-        <Button type="button" variant="ghost" onClick={onClose}>
-          閉じる
-        </Button>
-      </div>
-    </div>
-  );
-}
-
-const field =
-  "border-border bg-bg text-fg num h-12 rounded-md border px-3 text-right text-lg focus:border-accent focus:outline-none [color-scheme:dark]";
+import { dayLabel, field, Saved, Shell } from "./proposal-parts";
+import { ContestCard, TargetsCard, WorkoutCard } from "./RecordCards";
+import {
+  outcomeOf,
+  useProposalActions,
+  type CardState,
+  type SaveOutcome,
+  type StoredProposal,
+} from "./useProposals";
 
 function CheckinCard({
   proposal: p,
   onClose,
 }: {
-  proposal: CheckinProposal & { saved?: SaveOutcome };
+  proposal: CheckinProposal & { saved?: CardState };
   onClose: () => void;
 }) {
   const { saveCheckin } = useProposalActions();
@@ -103,7 +42,7 @@ function CheckinCard({
   const [weight, setWeight] = useState(p.fields.weight_kg?.toFixed(1) ?? "");
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [outcome, setOutcome] = useState<SaveOutcome | null>(p.saved ?? null);
+  const [outcome, setOutcome] = useState<SaveOutcome | null>(outcomeOf(p.saved));
   const [error, setError] = useState<string | null>(null);
 
   const keys = CHECKIN_KEYS.filter((k) => p.fields[k] !== undefined);
@@ -221,14 +160,14 @@ function MealCard({
   proposal: p,
   onClose,
 }: {
-  proposal: MealProposal & { saved?: SaveOutcome };
+  proposal: MealProposal & { saved?: CardState };
   onClose: () => void;
 }) {
   const { saveMeal } = useProposalActions();
   const [items, setItems] = useState(p.items.map((i) => ({ ...i, text: String(i.grams) })));
   const [time, setTime] = useState(p.time ?? "");
   const [busy, setBusy] = useState(false);
-  const [outcome, setOutcome] = useState<SaveOutcome | null>(p.saved ?? null);
+  const [outcome, setOutcome] = useState<SaveOutcome | null>(outcomeOf(p.saved));
   const [error, setError] = useState<string | null>(null);
 
   const parsed = items.map((i) => ({ ...i, grams: i.text.trim() === "" ? NaN : Number(i.text) }));
@@ -363,9 +302,9 @@ export function ProposalCard({
   proposal: StoredProposal;
   onClose: () => void;
 }) {
-  return proposal.kind === "checkin" ? (
-    <CheckinCard proposal={proposal} onClose={onClose} />
-  ) : (
-    <MealCard proposal={proposal} onClose={onClose} />
-  );
+  if (proposal.kind === "checkin") return <CheckinCard proposal={proposal} onClose={onClose} />;
+  if (proposal.kind === "meal") return <MealCard proposal={proposal} onClose={onClose} />;
+  if (proposal.kind === "workout") return <WorkoutCard proposal={proposal} onClose={onClose} />;
+  if (proposal.kind === "targets") return <TargetsCard proposal={proposal} onClose={onClose} />;
+  return <ContestCard proposal={proposal} onClose={onClose} />;
 }
