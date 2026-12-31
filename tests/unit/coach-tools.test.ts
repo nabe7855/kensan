@@ -391,6 +391,8 @@ describe("records access", () => {
       r.exerciseNotes(["x"]),
       r.pastMessages("a%b"),
       r.reviews(),
+      r.memories(),
+      r.memorySuggest(),
     ]);
     expect(queries).toHaveLength(Object.keys(r).length);
     for (const q of queries) {

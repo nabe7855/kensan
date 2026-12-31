@@ -27,7 +27,7 @@ export function splitSources(content: string): { text: string; sources: string |
 }
 
 const SCREEN =
-  /^\/(report\/\d{4}-\d{2}-\d{2}|analysis|weight|nutrition|training|condition|contest|plan|settings)$/;
+  /^\/(report\/\d{4}-\d{2}-\d{2}|analysis|weight|nutrition|training|condition|contest|plan|settings|coach\/memory)$/;
 
 /** Splits a reply into text and links. Only links to this app's own screens stay links. */
 export function linkParts(text: string): { text: string; href?: string }[] {

@@ -52,6 +52,9 @@ export default async function SettingsPage() {
       <section className="flex flex-col gap-2">
         <h2 className="text-muted text-xs">AI</h2>
         <AiSettings />
+        <Button asChild variant="secondary">
+          <Link href="/coach/memory">コーチの記憶</Link>
+        </Button>
       </section>
 
       <section className="flex flex-col gap-2">
