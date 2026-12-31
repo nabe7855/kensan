@@ -447,6 +447,7 @@ export function NutritionScreen() {
           slot={adding}
           onClose={() => setAdding(null)}
           onAdd={(food, grams) => void actions.addItems(adding, [{ food, grams }])}
+          onAddMany={(items) => void actions.addItems(adding, items)}
         />
       )}
       {swapping && (

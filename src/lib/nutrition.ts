@@ -11,6 +11,10 @@ export type Food = Macros & {
   unit_grams: number | null;
 };
 
+/** The columns that make up a `Food`, for selects. */
+export const FOOD_COLUMNS =
+  "id, name, user_id, kcal, protein_g, fat_g, carb_g, is_cooked, source, food_group, unit_name, unit_grams";
+
 export const ZERO: Macros = { kcal: 0, protein_g: 0, fat_g: 0, carb_g: 0 };
 
 export const DEFAULT_SLOTS = ["朝", "昼", "トレ前", "夜"];

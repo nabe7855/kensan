@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import type { PlanMeal } from "@/lib/meal-plan";
 import {
   macrosFor,
+  FOOD_COLUMNS,
   sumMacros,
   ZERO,
   type DayType,
@@ -12,9 +13,6 @@ import {
   type Target,
 } from "@/lib/nutrition";
 import { getSupabase } from "@/lib/supabase/client";
-
-const FOOD_COLUMNS =
-  "id, name, user_id, kcal, protein_g, fat_g, carb_g, is_cooked, source, food_group, unit_name, unit_grams";
 
 export type LogItem = { id: string; grams: number; food: Food };
 export type DayMeals = PlanMeal[];

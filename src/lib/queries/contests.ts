@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import type { Check, Contest, Routine } from "@/lib/contest";
+import { NO_DETAILS, type Check, type Contest, type Routine } from "@/lib/contest";
 import { isPhaseKind, type SeasonPhase } from "@/lib/season";
 import { getSupabase } from "@/lib/supabase/client";
 
@@ -12,9 +12,13 @@ export const contestKeys = {
   phases: ["season-phases"] as const,
 };
 
+// Contests cached on the device before goals and results existed lack those fields entirely.
+const withDetails = (rows: Contest[]): Contest[] => rows.map((c) => ({ ...NO_DETAILS, ...c }));
+
 export function useContests() {
   return useQuery({
     queryKey: contestKeys.all,
+    select: withDetails,
     queryFn: async (): Promise<Contest[]> => {
       const { data, error } = await getSupabase()
         .from("contests")
