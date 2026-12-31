@@ -6,23 +6,40 @@ import { useAppData } from "@/components/providers/AppDataProvider";
 import { useSync } from "@/components/providers/SyncProvider";
 import {
   checkinPayload,
+  contestPayload,
   eatenAtISO,
   mealItemsValid,
+  targetRow,
+  workoutDraft,
   type CheckinFields,
   type CheckinProposal,
+  type ContestProposal,
   type MealProposal,
   type RecordProposal,
+  type TargetProposal,
+  type TargetRow,
+  type WorkoutProposal,
 } from "@/lib/ai/proposals";
-import { mealLogId } from "@/lib/nutrition";
+import type { Contest } from "@/lib/contest";
+import { mealLogId, type Target } from "@/lib/nutrition";
+import { todayISO } from "@/lib/prep";
+import { contestKeys } from "@/lib/queries/contests";
+import { nutritionKeys } from "@/lib/queries/nutrition";
 import { getSupabase } from "@/lib/supabase/client";
+import { readActiveWorkout, saveActiveWorkout } from "@/lib/useActiveWorkout";
 
 const key = ["ai-record-proposals"] as const;
 
 /** Where a saved card stands: read back from the server, or still waiting on this device. */
 export type SaveOutcome = "confirmed" | "queued" | "unconfirmed";
 
+/** A workout card is not saved here: it is opened in the workout screen, which saves it. */
+export type CardState = SaveOutcome | "opened";
+export const outcomeOf = (s: CardState | undefined): SaveOutcome | null =>
+  s && s !== "opened" ? s : null;
+
 /** A card on this device. Once saved it is marked, so it can't be saved a second time. */
-export type StoredProposal = RecordProposal & { saved?: SaveOutcome };
+export type StoredProposal = RecordProposal & { saved?: CardState };
 
 /** Cards waiting for an answer. Kept on this device only, never on the server. */
 export function useProposals(): StoredProposal[] {
@@ -51,7 +68,7 @@ export function useProposalActions() {
   );
 
   const mark = useCallback(
-    (id: string, saved: SaveOutcome, as: Partial<CheckinProposal> | Partial<MealProposal>) => {
+    <S extends CardState>(id: string, saved: S, as: object): S => {
       // The card keeps what was actually saved, edits included.
       queryClient.setQueryData<StoredProposal[]>(key, (l = []) =>
         l.map((p) => (p.id === id ? ({ ...p, ...as, saved } as StoredProposal) : p)),
@@ -145,5 +162,81 @@ export function useProposalActions() {
     [mark, userId, write],
   );
 
-  return { add, drop, saveCheckin, saveMeal };
+  /** Puts the workout in the workout screen as a draft; that screen checks and saves it. */
+  const openWorkout = useCallback(
+    async (
+      p: WorkoutProposal,
+      start: string | null,
+      minutes: number | null,
+    ): Promise<"opened" | "busy" | null> => {
+      const draft = workoutDraft(p, start, minutes);
+      if (!draft) return null;
+      if (await readActiveWorkout()) return "busy";
+      await saveActiveWorkout(draft);
+      return mark(p.id, "opened", { start, minutes });
+    },
+    [mark],
+  );
+
+  const saveTargets = useCallback(
+    async (p: TargetProposal, rows: TargetRow[]): Promise<SaveOutcome | null> => {
+      const checked = rows.map((r) => targetRow(r.day_type, r.kcal, r.protein_g, r.fat_g));
+      if (checked.length === 0 || checked.some((r) => r === null)) return null;
+      const next = checked as TargetRow[];
+      // A new row from today: what was the target until now stays in the history.
+      const from = todayISO();
+      queryClient.setQueryData<Target[]>(nutritionKeys.targets, (t) => [
+        ...next.map((r) => ({ ...r, effective_from: from })),
+        ...(t ?? []).filter(
+          (x) => x.effective_from !== from || !next.some((r) => r.day_type === x.day_type),
+        ),
+      ]);
+      await write({
+        table: "nutrition_targets",
+        kind: "upsert",
+        onConflict: "user_id,effective_from,day_type",
+        payload: next.map((r) => ({ ...r, user_id: userId, effective_from: from })),
+      });
+      if (!navigator.onLine) return mark(p.id, "queued", { rows: next });
+      const { data, error } = await getSupabase()
+        .from("nutrition_targets")
+        .select("day_type, kcal, protein_g, fat_g, carb_g")
+        .eq("effective_from", from);
+      if (error || !data) return mark(p.id, "unconfirmed", { rows: next });
+      const same = next.every((r) =>
+        data.some(
+          (d) =>
+            d.day_type === r.day_type &&
+            Number(d.kcal) === r.kcal &&
+            Number(d.protein_g) === r.protein_g &&
+            Number(d.fat_g) === r.fat_g &&
+            Number(d.carb_g) === r.carb_g,
+        ),
+      );
+      return mark(p.id, same ? "confirmed" : "unconfirmed", { rows: next });
+    },
+    [mark, queryClient, userId, write],
+  );
+
+  const saveContest = useCallback(
+    async (p: ContestProposal, edited: Contest): Promise<SaveOutcome | null> => {
+      const c = contestPayload({ ...edited, id: p.contest.id }, todayISO());
+      if (!c) return null;
+      queryClient.setQueryData<Contest[]>(contestKeys.all, (list = []) =>
+        [...list.filter((x) => x.id !== c.id), c].sort((a, b) => a.date.localeCompare(b.date)),
+      );
+      await write({ table: "contests", kind: "upsert", payload: { ...c, user_id: userId } });
+      if (!navigator.onLine) return mark(p.id, "queued", { contest: c });
+      const { data, error } = await getSupabase()
+        .from("contests")
+        .select("name, date")
+        .eq("id", c.id)
+        .maybeSingle();
+      const same = !error && data?.name === c.name && data?.date === c.date;
+      return mark(p.id, same ? "confirmed" : "unconfirmed", { contest: c });
+    },
+    [mark, queryClient, userId, write],
+  );
+
+  return { add, drop, saveCheckin, saveMeal, openWorkout, saveTargets, saveContest };
 }

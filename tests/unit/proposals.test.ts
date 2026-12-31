@@ -1,12 +1,18 @@
 import { describe, expect, it } from "vitest";
+import { workoutDuration } from "@/lib/duration";
+import { setIntervals } from "@/lib/rest-timer";
 import {
   checkinPayload,
+  contestPayload,
   eatenAtISO,
   mealItemsValid,
   mealTotals,
   PROPOSAL_TOOLS,
   recordProposals,
+  targetRow,
+  workoutDraft,
   type ProposalSources,
+  type WorkoutProposal,
 } from "@/lib/ai/proposals";
 
 const today = "2026-12-31";
@@ -31,6 +37,23 @@ function setup(over: Partial<ProposalSources> = {}) {
           { id: RICE, name: "ごはん", kcal: 156, protein_g: 2.5, fat_g: 0.3, carb_g: 37.1 },
           { id: CHICKEN, name: "鶏むね", kcal: 105, protein_g: 23.3, fat_g: 1.9, carb_g: 0 },
         ].filter((f) => ids.includes(f.id)),
+      exercises: async () => [
+        { id: "ex-bench", name_ja: "ベンチプレス", name_en: "Bench Press" },
+        { id: "ex-incline", name_ja: "インクラインベンチプレス", name_en: null },
+        { id: "ex-pullup", name_ja: "懸垂", name_en: "Pull Up" },
+      ],
+      workoutsOn: async () => 0,
+      targets: async () => [
+        {
+          effective_from: "2026-12-01",
+          day_type: "train",
+          kcal: 2400,
+          protein_g: 160,
+          fat_g: 60,
+          carb_g: 305,
+        },
+      ],
+      contests: async () => [{ name: "東京オープン", date: "2027-05-16" }],
       ...over,
     },
   });
@@ -200,5 +223,260 @@ describe("what a card saves", () => {
       expect(t.input_schema.type).toBe("object");
       expect(JSON.stringify(t.input_schema)).not.toContain("$schema");
     }
+  });
+});
+
+describe("workout proposals", () => {
+  const sets = [
+    { weight_kg: 80, reps: 8 },
+    { weight_kg: 80, reps: 7, rir: 1 },
+  ];
+
+  it("keeps what was said, with the exercise the app knows", async () => {
+    const p = setup();
+    const r = await p.run("propose_workout", {
+      date: today,
+      start_time: "07:30",
+      exercises: [{ exercise: "ベンチプレス", sets }],
+    });
+    expect(r.isError).toBe(false);
+    expect(r.content).toContain("かかった時間は、カードで本人が入れます");
+    const card = p.proposals[0] as WorkoutProposal;
+    expect(card).toMatchObject({
+      kind: "workout",
+      date: today,
+      start: "07:30",
+      minutes: null,
+      same_day: 0,
+      bodyweight: null,
+    });
+    expect(card.exercises).toEqual([
+      {
+        exercise_id: "ex-bench",
+        name: "ベンチプレス",
+        sets: [
+          {
+            id: "id-1",
+            set_type: "normal",
+            weight_kg: 80,
+            reps: 8,
+            rir: null,
+            bodyweight_kg: null,
+          },
+          { id: "id-2", set_type: "normal", weight_kg: 80, reps: 7, rir: 1, bodyweight_kg: null },
+        ],
+      },
+    ]);
+  });
+
+  it("asks instead of choosing between exercises, and never invents one", async () => {
+    const p = setup();
+    const many = await p.run("propose_workout", {
+      date: today,
+      exercises: [{ exercise: "ベンチ", sets }],
+    });
+    expect(many.isError).toBe(true);
+    expect(many.content).toContain("ベンチプレス、インクラインベンチプレス");
+    const none = await p.run("propose_workout", {
+      date: today,
+      exercises: [{ exercise: "ケーブルクロス", sets }],
+    });
+    expect(none.isError).toBe(true);
+    const noWeight = await p.run("propose_workout", {
+      date: today,
+      exercises: [{ exercise: "ベンチプレス", sets: [{ reps: 8 }] }],
+    });
+    expect(noWeight.content).toContain("重さが分かりません");
+    expect(p.proposals).toEqual([]);
+  });
+
+  it("uses the recorded body weight for bodyweight sets, or says it can't", async () => {
+    const p = setup();
+    await p.run("propose_workout", {
+      date: today,
+      exercises: [
+        {
+          exercise: "懸垂",
+          sets: [
+            { reps: 10, bodyweight: true },
+            { reps: 6, bodyweight: true, weight_kg: 10 },
+          ],
+        },
+      ],
+    });
+    const card = p.proposals[0] as WorkoutProposal;
+    expect(card.bodyweight).toEqual({ kg: 72.4, date: "2026-12-29" });
+    expect(card.exercises[0]!.sets.map((s) => [s.weight_kg, s.bodyweight_kg])).toEqual([
+      [72.4, 72.4],
+      [82.4, 72.4],
+    ]);
+
+    const q = setup({ checkins: async () => [] });
+    const r = await q.run("propose_workout", {
+      date: today,
+      exercises: [{ exercise: "懸垂", sets: [{ reps: 10, bodyweight: true }] }],
+    });
+    expect(r.isError).toBe(true);
+    expect(q.proposals).toEqual([]);
+  });
+
+  it("opens as a finished workout only once the time is known and has passed", async () => {
+    const p = setup();
+    await p.run("propose_workout", {
+      date: today,
+      exercises: [{ exercise: "ベンチプレス", sets }],
+    });
+    const card = p.proposals[0] as WorkoutProposal;
+    const now = new Date("2026-12-31T12:00:00+09:00");
+    expect(workoutDraft(card, null, 60, now)).toBeNull();
+    expect(workoutDraft(card, "07:30", null, now)).toBeNull();
+    expect(workoutDraft(card, "11:30", 60, now)).toBeNull();
+    expect(workoutDraft(card, "07:30", 240, now)).toBeNull();
+    const w = workoutDraft(card, "07:30", 75, now)!;
+    expect(w.id).toBe(card.workout_id);
+    expect(w.startedAt).toBe("2026-12-30T22:30:00.000Z");
+    expect(w.editing).toEqual({ endedAt: "2026-12-30T23:45:00.000Z", savedSetIds: [] });
+    // No set has a time of its own, so none of them reads as rest.
+    expect(new Set(w.exercises[0]!.sets.map((s) => s.doneAt))).toEqual(
+      new Set(["2026-12-30T23:45:00.000Z"]),
+    );
+    expect(w.exercises[0]!.sets[1]).toMatchObject({ weight: "80", reps: "7", rir: "1", bw: null });
+    const doneAts = w.exercises.flatMap((e) => e.sets.map((x) => x.doneAt));
+    expect(workoutDuration(w.startedAt, w.editing!.endedAt, doneAts)).toEqual({
+      minutes: 75,
+      adjusted: false,
+    });
+    expect(setIntervals(doneAts)).toEqual([null, null]);
+  });
+});
+
+describe("target proposals", () => {
+  it("lets the app work out carbs and shows what is there now", async () => {
+    const p = setup();
+    const r = await p.run("propose_targets", {
+      rows: [
+        { day_type: "train", kcal: 2300, protein_g: 160, fat_g: 60 },
+        { day_type: "off", kcal: 2000, protein_g: 160, fat_g: 60 },
+      ],
+      reason: "本人の希望で 100 kcal 下げる",
+    });
+    expect(r.isError).toBe(false);
+    expect(p.proposals).toEqual([
+      {
+        id: "id-1",
+        kind: "targets",
+        date: today,
+        rows: [
+          { day_type: "train", kcal: 2300, protein_g: 160, fat_g: 60, carb_g: 280 },
+          { day_type: "off", kcal: 2000, protein_g: 160, fat_g: 60, carb_g: 205 },
+        ],
+        current: [{ day_type: "train", kcal: 2400, protein_g: 160, fat_g: 60, carb_g: 305 }],
+        reason: "本人の希望で 100 kcal 下げる",
+      },
+    ]);
+  });
+
+  it("needs a reason, real numbers and a change", async () => {
+    const p = setup();
+    const noReason = await p.run("propose_targets", {
+      rows: [{ day_type: "train", kcal: 2300, protein_g: 160, fat_g: 60 }],
+    });
+    const tooLow = await p.run("propose_targets", {
+      rows: [{ day_type: "train", kcal: 500, protein_g: 100, fat_g: 20 }],
+      reason: "x",
+    });
+    const over = await p.run("propose_targets", {
+      rows: [{ day_type: "train", kcal: 1000, protein_g: 200, fat_g: 100 }],
+      reason: "x",
+    });
+    const same = await p.run("propose_targets", {
+      rows: [{ day_type: "train", kcal: 2400, protein_g: 160, fat_g: 60 }],
+      reason: "x",
+    });
+    expect([noReason, tooLow, over, same].map((r) => r.isError)).toEqual([true, true, true, true]);
+    expect(p.proposals).toEqual([]);
+    expect(targetRow("off", 2000.4, 150.04, 55)).toEqual({
+      day_type: "off",
+      kcal: 2000,
+      protein_g: 150,
+      fat_g: 55,
+      carb_g: 226.3,
+    });
+    expect(targetRow("off", 2000, -1, 55)).toBeNull();
+  });
+});
+
+describe("contest proposals", () => {
+  it("proposes a new contest with only what was said", async () => {
+    const p = setup();
+    const r = await p.run("propose_contest", { name: " 関東選手権 ", date: "2027-08-01" });
+    expect(r.isError).toBe(false);
+    expect(p.proposals).toEqual([
+      {
+        id: "id-2",
+        kind: "contest",
+        contest: {
+          id: "id-1",
+          name: "関東選手権",
+          date: "2027-08-01",
+          category: null,
+          location: null,
+          note: null,
+        },
+      },
+    ]);
+  });
+
+  it("does not add the same contest twice or a date that can't be right", async () => {
+    const p = setup();
+    const dup = await p.run("propose_contest", { name: "東京オープン", date: "2027-05-16" });
+    const far = await p.run("propose_contest", { name: "いつか", date: "2040-01-01" });
+    const bad = await p.run("propose_contest", { name: "x", date: "2027-02-30" });
+    expect([dup, far, bad].map((r) => r.isError)).toEqual([true, true, true]);
+    expect(p.proposals).toEqual([]);
+    expect(contestPayload({ id: "a", name: "  ", date: "2027-05-16" }, today)).toBeNull();
+    expect(
+      contestPayload({ id: "a", name: "大会", date: "2027-05-16", location: " 東京 " }, today),
+    ).toEqual({
+      id: "a",
+      name: "大会",
+      date: "2027-05-16",
+      category: null,
+      location: "東京",
+      note: null,
+    });
+  });
+});
+
+describe("limits across kinds", () => {
+  it("makes one card when the same thing is proposed twice at the same moment", async () => {
+    const p = setup();
+    const meal = { date: today, slot: "昼", items: [{ food_id: RICE, grams: 150 }] };
+    const results = await Promise.all([
+      p.run("propose_meal", meal),
+      p.run("propose_meal", meal),
+      p.run("propose_checkin", { date: today, sleep: 4 }),
+      p.run("propose_checkin", { date: today, sleep: 5 }),
+      p.run("propose_contest", { name: "A", date: "2027-08-01" }),
+      p.run("propose_contest", { name: "B", date: "2027-09-01" }),
+    ]);
+    expect(results.map((r) => r.isError)).toEqual([false, true, false, true, false, true]);
+    expect(p.proposals.map((x) => x.kind)).toEqual(["meal", "checkin", "contest"]);
+  });
+
+  it("stops at three cards whatever they are", async () => {
+    const p = setup();
+    await p.run("propose_checkin", { date: today, sleep: 4 });
+    await p.run("propose_contest", { name: "A", date: "2027-08-01" });
+    await p.run("propose_targets", {
+      rows: [{ day_type: "train", kcal: 2300, protein_g: 160, fat_g: 60 }],
+      reason: "x",
+    });
+    const r = await p.run("propose_workout", {
+      date: today,
+      exercises: [{ exercise: "懸垂", sets: [{ reps: 5, weight_kg: 0 }] }],
+    });
+    expect(r.isError).toBe(true);
+    expect(p.proposals).toHaveLength(3);
   });
 });
