@@ -88,14 +88,23 @@ export function photoItems(dishes: Dish[], hits: Food[][]): PhotoItem[] {
   }));
 }
 
+/** Units that are one counted piece. A serving (人前, 食, 袋, パック) can hold several pieces. */
+const PIECE_UNITS = new Set(["個", "本", "枚", "切れ", "粒", "貫", "尾", "匹", "玉", "片", "つ"]);
+
 /**
- * The amount to start from for a chosen food: pieces × the food's own unit weight when it has
- * one (more reliable than a weight read off a photo), else the model's rough weight, else one
- * unit or 100 g. Always a starting point for the person to correct.
+ * The amount to start from for a chosen food: pieces × the food's own piece weight when its
+ * unit is a single piece (more reliable than a weight read off a photo), else the model's rough
+ * weight, else one unit or 100 g. Pieces are not trusted when they land far from the rough
+ * weight, which means the two are counting different things. Always a starting point for the
+ * person to correct.
  */
 export function startGrams(item: Pick<PhotoItem, "grams" | "count">, food: Food): number {
   const unit = food.unit_grams && food.unit_grams > 0 ? food.unit_grams : null;
-  if (unit && item.count) return Math.min(Math.round(unit * item.count), MAX_GRAMS);
+  if (unit && item.count && PIECE_UNITS.has(food.unit_name ?? "")) {
+    const byCount = Math.min(Math.round(unit * item.count), MAX_GRAMS);
+    const far = item.grams !== null && (byCount > item.grams * 3 || byCount < item.grams / 3);
+    if (!far) return byCount;
+  }
   return item.grams ?? (unit ? Math.round(unit) : 100);
 }
 

@@ -89,6 +89,15 @@ describe("meal photo", () => {
     expect(startGrams({ grams: null, count: 3 }, food("ごはん"))).toBe(100);
   });
 
+  it("does not multiply pieces by a whole serving's weight", () => {
+    const gyoza = food("餃子（6個）", { unit_name: "人前", unit_grams: 150 });
+    expect(startGrams({ grams: 150, count: 6 }, gyoza)).toBe(150);
+    expect(startGrams({ grams: null, count: 6 }, gyoza)).toBe(150);
+    // A piece unit that still lands far from the rough weight is counting something else.
+    const pack = food("納豆", { unit_name: "個", unit_grams: 45 });
+    expect(startGrams({ grams: 45, count: 12 }, pack)).toBe(45);
+  });
+
   it("reads typed grams as a whole number in range", () => {
     expect(typedGrams(" 150.4 ")).toBe(150);
     expect(typedGrams("")).toBeNull();
