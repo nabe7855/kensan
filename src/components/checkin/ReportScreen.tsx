@@ -29,7 +29,7 @@ import {
 } from "@/lib/ai/report";
 import type { Target } from "@/lib/nutrition";
 import { addDaysISO, todayISO } from "@/lib/prep";
-import { aiKeys, useAiReports, type AiReport } from "@/lib/queries/ai";
+import { aiKeys, useAiReports, useAiReportVersions, type AiReport } from "@/lib/queries/ai";
 import { nutritionKeys, useTargets } from "@/lib/queries/nutrition";
 import { PAIN_AREAS } from "@/lib/safety";
 import { BODY_PARTS, jstDate } from "@/lib/sessions";
@@ -76,10 +76,9 @@ export function ReportScreen() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const versions = useMemo(
-    () => (history.data ?? []).filter((r) => same(r, period)),
-    [history.data, period],
-  );
+  // Asked for on its own, so an old period shows its report however many came after it.
+  const saved = useAiReportVersions(period);
+  const versions = saved.data ?? [];
   const latest = versions[0] ?? null;
   const others = useMemo(
     () => latestPerPeriod(history.data ?? []).filter((r) => !same(r, period)),
@@ -105,6 +104,10 @@ export function ReportScreen() {
     try {
       const report = await requestReport(shown);
       queryClient.setQueryData<AiReport[]>(aiKeys.reports, (list = []) => [report, ...list]);
+      queryClient.setQueryData<AiReport[]>(
+        aiKeys.versions(report.kind, report.period_start, report.period_end),
+        (list = []) => [report, ...list],
+      );
     } catch (e) {
       setError(e instanceof Error ? e.message : "振り返りを作れませんでした");
     } finally {
@@ -222,7 +225,13 @@ export function ReportScreen() {
               <p className="text-muted text-sm">この期間はまだ 1 日目です。明日から振り返れます</p>
             ) : (
               <>
-                {latest ? (
+                {saved.isPending ? (
+                  <div className="surface h-24 animate-pulse" aria-busy />
+                ) : saved.isError ? (
+                  <p className="text-warn text-sm">
+                    保存済みの振り返りを読み込めませんでした。電波の良い場所で開き直してください
+                  </p>
+                ) : latest ? (
                   <>
                     <p className="text-ghost text-xs">
                       <span className="num">{madeAt(latest.created_at)}</span> に作成

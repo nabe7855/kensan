@@ -19,20 +19,43 @@ export type AiReport = {
   created_at: string;
 };
 
-export const aiKeys = { reports: ["ai-reports"] as const };
+export const aiKeys = {
+  reports: ["ai-reports"] as const,
+  versions: (kind: string, from: string, to: string) => ["ai-reports", kind, from, to] as const,
+};
 
-/** Every saved version of the latest reports, newest first. */
+const REPORT_COLUMNS =
+  "id, kind, period_start, period_end, is_partial, facts, result, kcal_delta, applied_at, created_at";
+
+/** Every saved version of one period, newest first, however many reports there are in all. */
+export function useAiReportVersions(period: { kind: ReportKind; from: string; to: string }) {
+  return useQuery({
+    queryKey: aiKeys.versions(period.kind, period.from, period.to),
+    queryFn: async (): Promise<AiReport[]> => {
+      const { data, error } = await getSupabase()
+        .from("ai_reports")
+        .select(REPORT_COLUMNS)
+        .eq("kind", period.kind)
+        .eq("period_start", period.from)
+        .eq("period_end", period.to)
+        .order("created_at", { ascending: false })
+        .limit(50);
+      if (error) throw error;
+      return data as unknown as AiReport[];
+    },
+  });
+}
+
+/** The most recently written reports, newest first: the list to go back from. */
 export function useAiReports() {
   return useQuery({
     queryKey: aiKeys.reports,
     queryFn: async (): Promise<AiReport[]> => {
       const { data, error } = await getSupabase()
         .from("ai_reports")
-        .select(
-          "id, kind, period_start, period_end, is_partial, facts, result, kcal_delta, applied_at, created_at",
-        )
+        .select(REPORT_COLUMNS)
         .order("created_at", { ascending: false })
-        .limit(80);
+        .limit(200);
       if (error) throw error;
       return data as unknown as AiReport[];
     },
