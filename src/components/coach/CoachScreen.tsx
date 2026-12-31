@@ -9,13 +9,20 @@ import { useSync } from "@/components/providers/SyncProvider";
 import { Button } from "@/components/ui/button";
 import { linkParts, MAX_MESSAGE_CHARS, splitSources, STARTERS } from "@/lib/ai/coach";
 import type { MemoryCandidate } from "@/lib/ai/memory";
+import type { RecordProposal } from "@/lib/ai/proposals";
 import { useMemoryCandidates } from "@/lib/queries/memories";
 import { messagesKey, useAiMessages, type AiMessage } from "@/lib/queries/ai";
 import { CandidateCard } from "@/components/memory/CandidateCard";
 import { useMemoryActions } from "@/components/memory/useMemoryActions";
+import { ProposalCard } from "./ProposalCard";
 import { useMissingProfile } from "./useMissingProfile";
+import { useProposalActions, useProposals } from "./useProposals";
 
-type Answer = { messages: AiMessage[]; candidates: MemoryCandidate[] };
+type Answer = {
+  messages: AiMessage[];
+  candidates: MemoryCandidate[];
+  proposals: RecordProposal[];
+};
 
 async function ask(message: string): Promise<Answer> {
   const res = await fetch("/api/ai/chat", {
@@ -26,10 +33,15 @@ async function ask(message: string): Promise<Answer> {
   const json = (await res.json().catch(() => null)) as {
     messages?: AiMessage[];
     candidates?: MemoryCandidate[];
+    proposals?: RecordProposal[];
     error?: string;
   } | null;
   if (!res.ok || !json?.messages) throw new Error(json?.error ?? "うまく答えられませんでした");
-  return { messages: json.messages, candidates: json.candidates ?? [] };
+  return {
+    messages: json.messages,
+    candidates: json.candidates ?? [],
+    proposals: json.proposals ?? [],
+  };
 }
 
 /** Chat with the AI coach, which looks up the records each question needs on the server. */
@@ -41,6 +53,8 @@ export function CoachScreen() {
   const missingProfile = useMissingProfile();
   const candidates = useMemoryCandidates();
   const { save, addCandidates, dropCandidate } = useMemoryActions();
+  const proposals = useProposals();
+  const { add: addProposals, drop: dropProposal } = useProposalActions();
   const [text, setText] = useState("");
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -49,7 +63,7 @@ export function CoachScreen() {
   const list = messages.data ?? [];
   useEffect(() => {
     end.current?.scrollIntoView({ block: "end" });
-  }, [list.length, pending, candidates.length]);
+  }, [list.length, pending, candidates.length, proposals.length]);
 
   async function send(message: string) {
     const m = message.trim();
@@ -64,6 +78,7 @@ export function CoachScreen() {
       const added = await ask(m);
       queryClient.setQueryData<AiMessage[]>(messagesKey, (l = []) => [...l, ...added.messages]);
       addCandidates(added.candidates);
+      addProposals(added.proposals);
     } catch (e) {
       setText(m);
       setError(e instanceof Error ? e.message : "うまく答えられませんでした");
@@ -108,7 +123,8 @@ export function CoachScreen() {
         </div>
       </div>
       <p className="text-muted text-xs leading-relaxed">
-        質問に必要な記録（トレ・食事・体調・目標・大会）を調べて答えます。AI
+        質問に必要な記録（トレ・食事・体調・目標・大会）を調べて答えます。「今朝
+        72.3kg、記録して」のように頼むと、体重・コンディション・食事の確認カードを出します。AI
         の回答です。体調や痛みの不安は専門家に相談してください。
       </p>
       {missingProfile && (
@@ -154,6 +170,10 @@ export function CoachScreen() {
             ))}
           </div>
         )}
+        {!pending &&
+          proposals.map((p) => (
+            <ProposalCard key={p.id} proposal={p} onClose={() => dropProposal(p.id)} />
+          ))}
         {!pending &&
           candidates.map((c) => (
             <CandidateCard

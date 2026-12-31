@@ -20,7 +20,9 @@ export function usePeriodFacts(period: ReportPeriod, today: string) {
   const prev = previousPeriod(period);
   const lead = addDaysISO(period.from, -SAFETY_DAYS);
   const since = prev.from < lead ? prev.from : lead;
-  const until = period.to < today ? period.to : today;
+  // Today is still being recorded, so every part of the report stops at yesterday.
+  const lastFull = addDaysISO(today, -1);
+  const until = period.to < lastFull ? period.to : lastFull;
 
   const checkins = useCheckins(since, until);
   const sessions = useSessions(jstMidnight(since), jstMidnight(addDaysISO(until, 1)));
@@ -29,30 +31,33 @@ export function usePeriodFacts(period: ReportPeriod, today: string) {
 
   const facts = useMemo(() => {
     if (!checkins.data || !sessions.data || !macros.data || !targets.data) return null;
-    const workouts = sessions.data.map((s) => ({
-      date: jstDate(s.started_at),
-      hardSets: s.sets.filter((x) => x.set_type !== "warmup" && (x.reps ?? 0) > 0).length,
-      joint: s.joint,
-      pain_areas: s.pain_areas ?? [],
-    }));
+    const workouts = sessions.data
+      .map((s) => ({
+        date: jstDate(s.started_at),
+        hardSets: s.sets.filter((x) => x.set_type !== "warmup" && (x.reps ?? 0) > 0).length,
+        joint: s.joint,
+        pain_areas: s.pain_areas ?? [],
+      }))
+      // The query is by timestamp and a cached day can hold more: keep to the same last day.
+      .filter((w) => w.date <= until);
+    const days = checkins.data.filter((c) => c.date <= until);
     const safety = evaluateSafety({
-      checkins: checkins.data,
+      checkins: days,
       workouts,
       today: until,
       trackLibido,
       cutting: trainingPhase === "cut",
     });
-    // Today is still being recorded, so it is left out, as in the rest of the report.
     const inPeriod = sessions.data.filter((s) => {
       const d = jstDate(s.started_at);
-      return d >= period.from && d <= period.to && d < today;
+      return d >= period.from && d <= until;
     });
     return buildReportFacts({
       period,
       today,
       phase: trainingPhase,
       prep: prep ? { contestDate: prep.contest_date, weeklyRatePct: prep.weekly_rate_pct } : null,
-      checkins: checkins.data,
+      checkins: days,
       macros: macros.data,
       targets: targets.data,
       workouts,
