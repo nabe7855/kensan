@@ -47,3 +47,44 @@ export function useWeeklyReports(fromWeek: string) {
     },
   });
 }
+
+export type EatenMeal = {
+  date: string;
+  eaten_at: string | null;
+  items: { grams: number; food: { kcal: number; carb_g: number } }[];
+};
+
+const PAGE = 1000;
+
+/** Meals recorded as eaten in [from, to] (dates), with what the cross analysis needs. */
+export function useEatenMeals(from: string, to: string) {
+  return useQuery({
+    queryKey: ["eaten-meals", from, to],
+    queryFn: async (): Promise<EatenMeal[]> => {
+      const out: EatenMeal[] = [];
+      // The API returns at most 1,000 rows at a time.
+      for (let page = 0; page < 10; page++) {
+        const { data, error } = await getSupabase()
+          .from("meal_logs")
+          .select("date, eaten_at, meal_log_items(grams, foods(kcal, carb_g))")
+          .gte("date", from)
+          .lte("date", to)
+          .not("eaten_at", "is", null)
+          .order("id")
+          .range(page * PAGE, page * PAGE + PAGE - 1);
+        if (error) throw error;
+        out.push(
+          ...data.map((m) => ({
+            date: m.date,
+            eaten_at: m.eaten_at,
+            items: m.meal_log_items.flatMap((i) =>
+              i.foods ? [{ grams: i.grams, food: i.foods }] : [],
+            ),
+          })),
+        );
+        if (data.length < PAGE) break;
+      }
+      return out;
+    },
+  });
+}

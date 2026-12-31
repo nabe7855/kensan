@@ -1,5 +1,7 @@
 "use client";
 
+import { ChevronRight } from "lucide-react";
+import Link from "next/link";
 import { useAppData } from "@/components/providers/AppDataProvider";
 import { WeightChart } from "@/components/home/WeightChart";
 import { conditionHeatmap, mondayOf, weeklyWeightLine } from "@/lib/analysis";
@@ -79,6 +81,19 @@ export function AnalysisScreen() {
       <DetailSetsCard monday={thisMonday} today={today} />
 
       <ExerciseListCard today={today} />
+
+      <Link
+        href="/analysis/cross"
+        className="surface grid min-h-14 grid-cols-[1fr_1.25rem] items-center gap-2 px-4 py-3"
+      >
+        <span className="flex flex-col gap-0.5">
+          <span className="text-base font-bold">記録どうしの関係</span>
+          <span className="text-muted text-xs leading-relaxed">
+            食事と翌朝の体重、睡眠とトレーニング、調子の良い日・悪い日
+          </span>
+        </span>
+        <ChevronRight aria-hidden className="text-ghost size-5" />
+      </Link>
 
       <section className="surface px-3 py-4">
         <h2 className="text-muted mb-2 text-xs">今週の筋群別セット数（ウォームアップ除く）</h2>

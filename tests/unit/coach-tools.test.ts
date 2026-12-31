@@ -353,6 +353,27 @@ describe("coach lookup limits", () => {
     expect(h.content.length).toBeLessThan(MAX_RESULT_CHARS);
   });
 
+  it("記録どうしの関係: too few days is said for every comparison", async () => {
+    const r = await run("get_cross_analysis", { from: "2026-10-01", to: today });
+    expect(r.isError).toBe(false);
+    const d = JSON.parse(r.content) as {
+      caution: string;
+      screen: string;
+      comparisons: { what: string; enough: boolean; summary: string }[];
+      good_and_bad_days: { enough: boolean; averages?: unknown };
+    };
+    expect(d.comparisons.map((c) => c.what)).toContain("炭水化物と翌朝の体重");
+    expect(d.comparisons).toHaveLength(7);
+    for (const c of d.comparisons) {
+      expect(c.enough).toBe(false);
+      expect(c.summary).toContain("記録が足りません");
+    }
+    expect(d.good_and_bad_days.enough).toBe(false);
+    expect(d.good_and_bad_days.averages).toBeUndefined();
+    expect(d.caution).toContain("原因とは限りません");
+    expect(d.screen).toBe("/analysis/cross");
+  });
+
   it("has valid, stable definitions", () => {
     expect(new Set(TOOL_DEFS.map((d) => d.name)).size).toBe(TOOLS.length);
     for (const d of TOOL_DEFS) expect(d.input_schema.type).toBe("object");
@@ -477,5 +498,8 @@ describe("reply text", () => {
     const screen = "/analysis/exercise/0b1c2d3e-0000-4000-8000-123456789abc";
     expect(linkParts(`[推移](${screen})`)).toEqual([{ text: "推移", href: screen }]);
     expect(linkParts("[x](/analysis/exercise/../../login)")).toEqual([{ text: "x" }]);
+    expect(linkParts("[関係](/analysis/cross)")).toEqual([
+      { text: "関係", href: "/analysis/cross" },
+    ]);
   });
 });
