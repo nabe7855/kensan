@@ -75,7 +75,11 @@ export function NoteCard({
     setError(null);
     try {
       const r = await saveNote(p, draft);
-      if (r) setOutcome(r);
+      if (r === "changed")
+        setError(
+          "その日のメモが、このカードを出したあとに変わっています。上書きしないよう保存を止めました。カードを閉じて、もう一度頼んでください",
+        );
+      else if (r) setOutcome(r);
       else setError(`メモは 1〜${limit} 文字で入れてください`);
     } catch {
       setError("保存できませんでした。もう一度お試しください");

@@ -278,10 +278,20 @@ export function useProposalActions() {
   );
 
   const saveNote = useCallback(
-    async (p: NoteProposal, text: string): Promise<SaveOutcome | null> => {
+    async (p: NoteProposal, text: string): Promise<SaveOutcome | "changed" | null> => {
       const body = noteText(p.target, text);
       if (!body) return null;
       if (p.target === "day") {
+        // The card's text was built on the note as it was then. If the note has changed since
+        // (another card, or the day's own screen), saving would drop what was added.
+        if (navigator.onLine) {
+          const now = await getSupabase()
+            .from("daily_checkins")
+            .select("note")
+            .eq("date", p.date)
+            .maybeSingle();
+          if (!now.error && (now.data?.note?.trim() || null) !== p.current) return "changed";
+        }
         // Only the note is sent, so the rest of that day's record stays as it is.
         await write({
           table: "daily_checkins",
@@ -357,19 +367,26 @@ export function useProposalActions() {
   const saveContestChange = useCallback(
     async (p: ContestChangeProposal): Promise<SaveOutcome | "duplicate" | "gone"> => {
       const { changes } = p;
-      const after = { name: changes.name ?? p.name, date: changes.date ?? p.date };
-      const twin = (x: { id: string; name: string; date: string }) =>
-        x.id !== p.contest_id && x.date === after.date && x.name.trim() === after.name;
       const moved = changes.name !== undefined || changes.date !== undefined;
+      // Checked against the contest as it is now, not as it was when the card was made: an
+      // item the card leaves alone keeps its current value, which may have changed since.
+      const clash = (list: { id: string; name: string; date: string }[]) => {
+        const current = list.find((c) => c.id === p.contest_id);
+        if (!current) return "gone" as const;
+        const name = (changes.name ?? current.name).trim();
+        const date = changes.date ?? current.date;
+        return moved &&
+          list.some((c) => c.id !== p.contest_id && c.date === date && c.name.trim() === name)
+          ? ("duplicate" as const)
+          : null;
+      };
       const known = queryClient.getQueryData<Contest[]>(contestKeys.all);
-      if (known && !known.some((c) => c.id === p.contest_id)) return "gone";
-      if (moved && known?.some(twin)) return "duplicate";
+      const local = known && clash(known);
+      if (local) return local;
       if (navigator.onLine) {
         const { data, error } = await getSupabase().from("contests").select("id, name, date");
-        if (!error && data) {
-          if (!data.some((c) => c.id === p.contest_id)) return "gone";
-          if (moved && data.some(twin)) return "duplicate";
-        }
+        const remote = !error && data ? clash(data) : null;
+        if (remote) return remote;
       }
       queryClient.setQueryData<Contest[]>(
         contestKeys.all,
