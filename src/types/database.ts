@@ -311,10 +311,15 @@ export type Database = {
           category: string | null
           created_at: string
           date: string
+          goal: string | null
           id: string
           location: string | null
           name: string
           note: string | null
+          reflection: string | null
+          result: string | null
+          stage_weight_kg: number | null
+          target_weight_kg: number | null
           updated_at: string
           user_id: string
         }
@@ -323,10 +328,15 @@ export type Database = {
           category?: string | null
           created_at?: string
           date: string
+          goal?: string | null
           id?: string
           location?: string | null
           name: string
           note?: string | null
+          reflection?: string | null
+          result?: string | null
+          stage_weight_kg?: number | null
+          target_weight_kg?: number | null
           updated_at?: string
           user_id?: string
         }
@@ -334,10 +344,15 @@ export type Database = {
           category?: string | null
           created_at?: string
           date?: string
+          goal?: string | null
           id?: string
           location?: string | null
           name?: string
           note?: string | null
+          reflection?: string | null
+          result?: string | null
+          stage_weight_kg?: number | null
+          target_weight_kg?: number | null
           updated_at?: string
           user_id?: string
         }
@@ -1144,6 +1159,40 @@ export type Database = {
           updated_at?: string
           user_id?: string
           weekdays?: number[]
+        }
+        Relationships: []
+      }
+      season_phases: {
+        Row: {
+          created_at: string
+          end_date: string
+          id: string
+          kind: string
+          note: string | null
+          start_date: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          end_date: string
+          id?: string
+          kind: string
+          note?: string | null
+          start_date: string
+          updated_at?: string
+          user_id?: string
+        }
+        Update: {
+          created_at?: string
+          end_date?: string
+          id?: string
+          kind?: string
+          note?: string | null
+          start_date?: string
+          updated_at?: string
+          user_id?: string
         }
         Relationships: []
       }
