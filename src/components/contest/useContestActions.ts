@@ -5,6 +5,7 @@ import { useCallback } from "react";
 import { useAppData } from "@/components/providers/AppDataProvider";
 import { useSync } from "@/components/providers/SyncProvider";
 import type { Check, Contest, Routine } from "@/lib/contest";
+import { sortPhases, type SeasonPhase } from "@/lib/season";
 import { contestKeys } from "@/lib/queries/contests";
 
 /** Optimistic writes for contests, routine items and checks (queued offline). */
@@ -93,5 +94,33 @@ export function useContestActions() {
     [queryClient, userId, write],
   );
 
-  return { saveContest, removeContest, saveRoutine, removeRoutine, setChecked };
+  const savePhase = useCallback(
+    async (p: SeasonPhase) => {
+      queryClient.setQueryData<SeasonPhase[]>(contestKeys.phases, (list = []) =>
+        sortPhases([...list.filter((x) => x.id !== p.id), p]),
+      );
+      await write({ table: "season_phases", kind: "upsert", payload: { ...p, user_id: userId } });
+    },
+    [queryClient, userId, write],
+  );
+
+  const removePhase = useCallback(
+    async (id: string) => {
+      queryClient.setQueryData<SeasonPhase[]>(contestKeys.phases, (list = []) =>
+        list.filter((x) => x.id !== id),
+      );
+      await write({ table: "season_phases", kind: "delete", match: { id, user_id: userId } });
+    },
+    [queryClient, userId, write],
+  );
+
+  return {
+    saveContest,
+    removeContest,
+    saveRoutine,
+    removeRoutine,
+    setChecked,
+    savePhase,
+    removePhase,
+  };
 }

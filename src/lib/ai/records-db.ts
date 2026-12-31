@@ -197,9 +197,20 @@ export function recordsFor(supabase: Supabase, userId: string) {
       one<ContestRow[]>(
         supabase
           .from("contests")
-          .select("id, name, date, category, location, note")
+          .select(
+            "id, name, date, category, location, note, goal, target_weight_kg, result, stage_weight_kg, reflection",
+          )
           .eq("user_id", userId)
           .order("date"),
+      ),
+
+    seasonPhases: () =>
+      one<SeasonPhaseRow[]>(
+        supabase
+          .from("season_phases")
+          .select("kind, start_date, end_date, note")
+          .eq("user_id", userId)
+          .order("start_date"),
       ),
 
     routines: () =>
@@ -388,6 +399,17 @@ export type ContestRow = {
   date: string;
   category: string | null;
   location: string | null;
+  note: string | null;
+  goal: string | null;
+  target_weight_kg: number | null;
+  result: string | null;
+  stage_weight_kg: number | null;
+  reflection: string | null;
+};
+export type SeasonPhaseRow = {
+  kind: string;
+  start_date: string;
+  end_date: string;
   note: string | null;
 };
 export type RoutineRow = {

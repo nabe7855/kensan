@@ -172,7 +172,27 @@ const records = {
     weekly_rate_pct: 0.6,
     why_text: null,
   }),
-  contests: async () => [],
+  contests: async () => [
+    {
+      id: "c1",
+      name: "東京オープン",
+      date: "2026-11-15",
+      category: null,
+      location: null,
+      note: null,
+      goal: "予選通過",
+      target_weight_kg: 70,
+      result: "5 位",
+      stage_weight_kg: 70.4,
+      reflection: "背中の広がりが課題",
+    },
+  ],
+  seasonPhases: async () => [
+    { kind: "recover", start_date: "2026-11-16", end_date: "2026-12-20", note: null },
+    { kind: "bulk", start_date: "2026-12-21", end_date: "2027-03-31", note: "週 +0.25%" },
+    { kind: "cut", start_date: "2027-04-01", end_date: "2027-06-30", note: null },
+    { kind: "unknown", start_date: "2027-07-01", end_date: "2027-07-31", note: null },
+  ],
   foodSearch: async (q: string) =>
     q === "ない"
       ? []
@@ -339,6 +359,29 @@ describe("coach lookups", () => {
     expect(d.height_cm).toBeNull();
   });
 
+  it("gives each contest's goal and result, and where today sits in the year plan", async () => {
+    const d = await call("get_profile_and_goals");
+    expect(d.contests[0]).toMatchObject({
+      goal: "予選通過",
+      target_weight_kg: 70,
+      result: "5 位",
+      stage_weight_kg: 70.4,
+      reflection: "背中の広がりが課題",
+    });
+    // 2026-11-26 is in the recovery phase, which ends on 12/20; the build-up starts the day after.
+    expect(d.year_plan.now).toMatchObject({ phase: "回復", days_left: 25 });
+    expect(d.year_plan.next).toMatchObject({
+      phase: "増量",
+      starts_in_days: 25,
+      note: "週 +0.25%",
+    });
+    expect(d.year_plan.all.map((p: { phase: string }) => p.phase)).toEqual([
+      "回復",
+      "増量",
+      "減量",
+    ]);
+  });
+
   it("builds the overview with every figure from the app", async () => {
     const d = await call("get_overview");
     expect(d.training.hard_sets).toBe(5);
@@ -456,6 +499,7 @@ describe("records access", () => {
       r.profile(),
       r.prep(),
       r.contests(),
+      r.seasonPhases(),
       r.routines(),
       r.mealSets(),
       r.fridge(),

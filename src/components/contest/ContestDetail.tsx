@@ -10,6 +10,7 @@ import { checklist, countdownLabel, sysKey, type ChecklistItem } from "@/lib/con
 import { addDaysISO, daysUntilContest, todayISO } from "@/lib/prep";
 import { useContestChecks, useContestRoutines, useContests } from "@/lib/queries/contests";
 import { cn } from "@/lib/utils";
+import { ContestBasics, ContestNotes, ContestPhotos } from "./ContestNotes";
 import { PeakAssistant } from "./PeakAssistant";
 import { useContestActions } from "./useContestActions";
 
@@ -160,6 +161,7 @@ export function ContestDetail({ id }: { id: string }) {
   const checks = useContestChecks(id);
   const { setChecked, removeContest } = useContestActions();
   const [showDone, setShowDone] = useState(false);
+  const [editing, setEditing] = useState(false);
 
   const contest = contests.data?.find((c) => c.id === id);
   if (contests.isPending) return <div className="surface h-64 animate-pulse" aria-busy />;
@@ -198,7 +200,21 @@ export function ContestDetail({ id }: { id: string }) {
           {contest.category && `・${contest.category}`}
           {contest.location && `・${contest.location}`}
         </p>
+        {!editing && (
+          <button
+            type="button"
+            onClick={() => setEditing(true)}
+            className="text-ghost h-10 self-start text-xs underline underline-offset-4"
+          >
+            大会名・日付・カテゴリー・会場を直す
+          </button>
+        )}
       </section>
+
+      {editing && <ContestBasics contest={contest} onDone={() => setEditing(false)} />}
+
+      {/* Once the day has passed, how it went comes before the checklist. */}
+      {left < 0 && <ContestNotes contest={contest} over />}
 
       <section className="flex flex-col gap-2">
         <h2 className="text-base font-bold">
@@ -265,8 +281,12 @@ export function ContestDetail({ id }: { id: string }) {
         />
       )}
 
+      {left >= 0 && <ContestNotes contest={contest} over={false} />}
+
+      <ContestPhotos date={contest.date} />
+
       <Button asChild variant="secondary">
-        <Link href="/album">ポーズ写真を撮る・比べる</Link>
+        <Link href="/plan/year">年間計画を見る</Link>
       </Button>
 
       <RoutineEditor />

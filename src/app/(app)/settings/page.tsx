@@ -62,6 +62,9 @@ export default async function SettingsPage() {
         <Button asChild variant="secondary">
           <Link href="/contest">出場する大会とやること</Link>
         </Button>
+        <Button asChild variant="secondary">
+          <Link href="/plan/year">年間計画（増量・減量・大会の流れ）</Link>
+        </Button>
       </section>
 
       <section className="flex flex-col gap-2">

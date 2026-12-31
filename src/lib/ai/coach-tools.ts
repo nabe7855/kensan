@@ -5,6 +5,7 @@ import { CROSS_CAUTION, crossFindings, dayFacts, goodBadDays } from "@/lib/cross
 import { maintenanceFromLogs } from "@/lib/cut-phases";
 import { dayTypeFor, macrosFor, sumMacros, ZERO, type Macros } from "@/lib/nutrition";
 import { addDaysISO, daysUntilContest } from "@/lib/prep";
+import { isPhaseKind, PHASE_LABELS, seasonNow } from "@/lib/season";
 import { evaluateSafety } from "@/lib/safety";
 import { BODY_PARTS, exercisesOf, jstDate, sessionParts, type BodyPart } from "@/lib/sessions";
 import { buildCheckinFacts } from "./checkin";
@@ -440,14 +441,23 @@ export const TOOLS = [
   ),
   tool(
     "get_profile_and_goals",
-    "身長・年齢・性別・時期（増量/維持/減量）・記録の設定、プレップの目標体重と理由、これからの大会と終わった大会。",
+    "身長・年齢・性別・時期（増量/維持/減量）・記録の設定、プレップの目標体重と理由、これからの大会と終わった大会（大会ごとの目標・結果・振り返り）、年間計画のフェーズ。",
     z.object({}),
     async (_, { records, today }) => {
-      const [profile, prep, contests] = await Promise.all([
+      const [profile, prep, contests, phases] = await Promise.all([
         records.profile(),
         records.prep(),
         records.contests(),
+        records.seasonPhases(),
       ]);
+      const plan = phases.flatMap((p) => (isPhaseKind(p.kind) ? [{ ...p, kind: p.kind }] : []));
+      const season = seasonNow(plan, today);
+      const phaseLine = (p: (typeof plan)[number]) => ({
+        phase: PHASE_LABELS[p.kind],
+        from: p.start_date,
+        to: p.end_date,
+        note: p.note?.slice(0, 200) ?? null,
+      });
       const body = buildCoachProfile({
         heightCm: profile?.height_cm ?? null,
         sex: profile?.sex ?? null,
@@ -486,8 +496,25 @@ export const TOOLS = [
             location: c.location,
             note: c.note?.slice(0, 200) ?? null,
             countdown: countdownLabel(c.date, today),
+            goal: c.goal?.slice(0, 300) ?? null,
+            target_weight_kg: c.target_weight_kg,
+            result: c.result,
+            stage_weight_kg: c.stage_weight_kg,
+            reflection: c.reflection?.slice(0, 600) ?? null,
           })),
-          not_stored_in_app: "大会の結果・順位、筋力の目標",
+          year_plan: {
+            meaning:
+              "本人が立てた年間の計画。設定の時期（training_phase）や目標は自動では変わらない",
+            now: season.current
+              ? { ...phaseLine(season.current), days_left: season.current.daysLeft }
+              : "今日は計画のどの期間にも入っていない",
+            next: season.next
+              ? { ...phaseLine(season.next), starts_in_days: season.next.startsIn }
+              : null,
+            all: plan.filter((p) => p.end_date >= addDaysISO(today, -180)).map(phaseLine),
+            link: "/plan/year",
+          },
+          not_stored_in_app: "筋力の目標",
           link: "/contest",
         },
         source: "プロフィールと大会",

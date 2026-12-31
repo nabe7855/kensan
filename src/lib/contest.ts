@@ -1,6 +1,7 @@
 import { daysUntilContest } from "./prep";
 
-export type Contest = {
+/** What a contest is entered as. */
+export type ContestBase = {
   id: string;
   name: string;
   date: string;
@@ -8,6 +9,64 @@ export type Contest = {
   location: string | null;
   note: string | null;
 };
+
+/** What it was aimed at and how it went. All of it is the person's own words and numbers. */
+export type ContestDetails = {
+  goal: string | null;
+  target_weight_kg: number | null;
+  result: string | null;
+  stage_weight_kg: number | null;
+  reflection: string | null;
+};
+
+export type Contest = ContestBase & ContestDetails;
+
+export const NO_DETAILS: ContestDetails = {
+  goal: null,
+  target_weight_kg: null,
+  result: null,
+  stage_weight_kg: null,
+  reflection: null,
+};
+
+export const DETAIL_LIMITS = { goal: 300, result: 100, reflection: 2000 } as const;
+
+/** A weight typed on a contest: empty is "not set", anything else must be a real body weight. */
+export function contestWeight(text: string): number | null | undefined {
+  const t = text.trim();
+  if (t === "") return null;
+  const n = Number(t);
+  if (!Number.isFinite(n) || n < 20 || n > 300) return undefined;
+  return Math.round(n * 10) / 10;
+}
+
+/** The detail fields as they are saved: trimmed, empty as null. Null when one can't be saved. */
+export function contestDetails(input: {
+  goal: string;
+  targetWeight: string;
+  result: string;
+  stageWeight: string;
+  reflection: string;
+}): ContestDetails | null {
+  const text = (v: string, max: number) => {
+    const t = v.trim();
+    return t.length > max ? undefined : t || null;
+  };
+  const goal = text(input.goal, DETAIL_LIMITS.goal);
+  const result = text(input.result, DETAIL_LIMITS.result);
+  const reflection = text(input.reflection, DETAIL_LIMITS.reflection);
+  const target_weight_kg = contestWeight(input.targetWeight);
+  const stage_weight_kg = contestWeight(input.stageWeight);
+  if (
+    goal === undefined ||
+    result === undefined ||
+    reflection === undefined ||
+    target_weight_kg === undefined ||
+    stage_weight_kg === undefined
+  )
+    return null;
+  return { goal, target_weight_kg, result, stage_weight_kg, reflection };
+}
 
 export type Routine = { id: string; title: string; days_before: number; daily: boolean };
 export type Check = { task_key: string; on_date: string };
