@@ -10,6 +10,8 @@ export type Exercise = {
   name_ja: string;
   name_en: string | null;
   muscle_groups: string[];
+  prime_muscles?: string[];
+  assist_muscles?: string[];
   equipment: string | null;
 };
 
@@ -72,7 +74,9 @@ export function useExercises() {
       unwrap<Exercise[]>(
         getSupabase()
           .from("exercises")
-          .select("id, user_id, name_ja, name_en, muscle_groups, equipment")
+          .select(
+            "id, user_id, name_ja, name_en, muscle_groups, prime_muscles, assist_muscles, equipment",
+          )
           .order("name_ja"),
       ),
   });
@@ -161,7 +165,7 @@ export function useSessions(from: string, to: string) {
         getSupabase()
           .from("workouts")
           .select(
-            "id, started_at, ended_at, pump, soreness, joint, load_feel, pain_areas, workout_sets(id, exercise_id, set_no, set_type, weight_kg, reps, rir, is_pr, done_at, bodyweight_kg, exercises(name_ja, muscle_groups))",
+            "id, started_at, ended_at, pump, soreness, joint, load_feel, pain_areas, workout_sets(id, exercise_id, set_no, set_type, weight_kg, reps, rir, is_pr, done_at, bodyweight_kg, exercises(name_ja, muscle_groups, prime_muscles, assist_muscles))",
           )
           .gte("started_at", from)
           .lt("started_at", to)

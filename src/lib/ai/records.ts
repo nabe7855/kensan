@@ -1,6 +1,7 @@
 import { mondayOf } from "@/lib/analysis";
 import { workoutDuration } from "@/lib/duration";
 import { exerciseDays, prHistory, repDropoff, restEffect } from "@/lib/exercise-analysis";
+import { detailLabel, detailSets, isDetailMuscle, type SetTarget } from "@/lib/muscle-detail";
 import { muscleLabel } from "@/lib/muscles";
 import {
   dayTypeFor,
@@ -232,6 +233,7 @@ export function trainingSummary(sessions: Session[], period: Period) {
   }
   const labels = (m: Map<string, number>) =>
     Object.fromEntries([...m].map(([k, v]) => [muscleLabel(k), v]));
+  const detail = detailSets(inside);
   return {
     period,
     workouts: inside.length,
@@ -247,10 +249,20 @@ export function trainingSummary(sessions: Session[], period: Period) {
     })),
     prime_muscle_sets: labels(prime),
     assist_muscle_sets: labels(assist),
+    detail_muscle_sets: detail.muscles
+      .filter((m) => m.prime + m.assist > 0)
+      .map((m) => ({ muscle: m.label, prime_sets: m.prime, assist_sets: m.assist, days: m.days })),
+    sets_without_detail_muscle: detail.unset.map((u) => ({ exercise: u.name, hard_sets: u.sets })),
   };
 }
 
-export function comparePeriods(sessions: Session[], a: Period, b: Period | null, today: string) {
+export function comparePeriods(
+  sessions: Session[],
+  a: Period,
+  b: Period | null,
+  today: string,
+  targets: SetTarget[] = [],
+) {
   const current = trainingSummary(sessions, a);
   const before = b ? trainingSummary(sessions, b) : null;
   return {
@@ -269,6 +281,16 @@ export function comparePeriods(sessions: Session[], a: Period, b: Period | null,
     general_weekly_range: Object.fromEntries(
       BODY_PARTS.map((p) => [p.label, SET_RANGES[p.key].join("〜")]),
     ),
+    own_weekly_set_targets: targets.length
+      ? Object.fromEntries(
+          targets.map((t) => [
+            isDetailMuscle(t.key)
+              ? detailLabel(t.key)
+              : (BODY_PARTS.find((p) => `part:${p.key}` === t.key)?.label ?? t.key),
+            `${t.min_sets}〜${t.max_sets}（主動筋のセット）`,
+          ]),
+        )
+      : "本人が決めた目標はなし",
     link: "/analysis",
   };
 }

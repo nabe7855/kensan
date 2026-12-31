@@ -1,4 +1,5 @@
 import type { createClient } from "@/lib/supabase/server";
+import type { SetTarget } from "@/lib/muscle-detail";
 import type { DayType, Target } from "@/lib/nutrition";
 import { addDaysISO } from "@/lib/prep";
 import { jstDate, type Session, type SessionSet } from "@/lib/sessions";
@@ -44,7 +45,7 @@ export function recordsFor(supabase: Supabase, userId: string) {
       allRows<ExerciseRow>((a, b) =>
         supabase
           .from("exercises")
-          .select("id, name_ja, name_en, muscle_groups, equipment")
+          .select("id, name_ja, name_en, muscle_groups, prime_muscles, assist_muscles, equipment")
           .or(`user_id.is.null,user_id.eq.${userId}`)
           .order("id")
           .range(a, b),
@@ -59,7 +60,7 @@ export function recordsFor(supabase: Supabase, userId: string) {
         supabase
           .from("workouts")
           .select(
-            "id, started_at, ended_at, pump, soreness, joint, load_feel, pain_areas, workout_sets(id, exercise_id, set_no, set_type, weight_kg, reps, rir, is_pr, done_at, bodyweight_kg, exercises(name_ja, muscle_groups))",
+            "id, started_at, ended_at, pump, soreness, joint, load_feel, pain_areas, workout_sets(id, exercise_id, set_no, set_type, weight_kg, reps, rir, is_pr, done_at, bodyweight_kg, exercises(name_ja, muscle_groups, prime_muscles, assist_muscles))",
           )
           .eq("user_id", userId)
           .gte("started_at", start(from))
@@ -266,6 +267,17 @@ export function recordsFor(supabase: Supabase, userId: string) {
           .limit(MAX_MEMORIES),
       ),
 
+    /** Weekly set ranges the person set for themselves. */
+    setTargets: () =>
+      one<SetTarget[]>(
+        supabase
+          .from("muscle_set_targets")
+          .select("key, min_sets, max_sets")
+          .eq("user_id", userId)
+          .order("key")
+          .limit(60),
+      ),
+
     memorySuggest: async (): Promise<boolean> => {
       const row = await one<{ ai_memory_suggest: boolean } | null>(
         supabase.from("profiles").select("ai_memory_suggest").eq("user_id", userId).maybeSingle(),
@@ -290,6 +302,8 @@ export type ExerciseRow = {
   name_ja: string;
   name_en: string | null;
   muscle_groups: string[];
+  prime_muscles?: string[];
+  assist_muscles?: string[];
   equipment: string | null;
 };
 export type ProfileRow = {

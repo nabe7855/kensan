@@ -11,6 +11,7 @@ import { jstMidnight, useSessions } from "@/lib/queries/training";
 import { weeklySetTotals } from "@/lib/weekly-sets";
 import { BodyHeatmap } from "./BodyHeatmap";
 import { ConditionHeatmap } from "./ConditionHeatmap";
+import { DetailSetsCard } from "./DetailSetsCard";
 import { ExerciseListCard } from "./ExerciseListCard";
 import { PartSetsCard } from "./PartSetsCard";
 
@@ -74,6 +75,8 @@ export function AnalysisScreen() {
       </section>
 
       <PartSetsCard monday={thisMonday} today={today} />
+
+      <DetailSetsCard monday={thisMonday} today={today} />
 
       <ExerciseListCard today={today} />
 
