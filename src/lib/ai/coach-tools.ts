@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { mondayOf } from "@/lib/analysis";
 import { countdownLabel, contestStatus } from "@/lib/contest";
+import { CROSS_CAUTION, crossFindings, dayFacts, goodBadDays } from "@/lib/cross-analysis";
 import { maintenanceFromLogs } from "@/lib/cut-phases";
 import { dayTypeFor, macrosFor, sumMacros, ZERO, type Macros } from "@/lib/nutrition";
 import { addDaysISO, daysUntilContest } from "@/lib/prep";
@@ -365,6 +366,60 @@ export const TOOLS = [
       return {
         data: sleepAndTraining(sessions, rows, period),
         source: `睡眠とトレーニング ${span(period)}`,
+      };
+    },
+  ),
+  tool(
+    "get_cross_analysis",
+    "記録どうしの関係を、日をグループに分けた平均で比べた結果：炭水化物と翌朝の体重、前日の塩分と体重、便通と体重、最後の食事の時刻と睡眠、睡眠とトレ、前日の炭水化物とトレ、前日のトレ量と翌朝の活力、調子の良い日・悪い日の違い。食事が体重や睡眠にどう響いているか、何が調子に関係していそうかを聞かれたときに使う。期間は 8〜24 週が目安。enough が false の項目は傾向を語らない。相関であって原因ではない。",
+    z.object({ from: DateStr, to: DateStr }),
+    async ({ from, to }, { records, today }) => {
+      const period = periodOf(from, to, 186);
+      // Today is unfinished; earlier workouts give the first ones something to compare with.
+      const end = period.to >= today ? addDaysISO(today, -1) : period.to;
+      const [checkins, meals, sessions] = await Promise.all([
+        records.checkins(period.from, period.to),
+        records.meals(period.from, end),
+        records.sessions(addDaysISO(period.from, -30), period.to),
+      ]);
+      const days = dayFacts({ from: period.from, to: period.to, checkins, meals, sessions });
+      const goodBad = goodBadDays(days);
+      return {
+        data: {
+          period,
+          days_with_weight: days.filter((d) => d.weightKg !== null).length,
+          days_with_meals: days.filter((d) => d.kcal !== null).length,
+          training_days: days.filter((d) => d.trained).length,
+          caution: CROSS_CAUTION,
+          comparisons: crossFindings(days).map((f) => ({
+            what: f.title,
+            measured: `${f.outcome}の平均${f.unit ? `（${f.unit}）` : ""}`,
+            days_compared: f.pairs,
+            enough: f.enough,
+            gap_stands_out_from_daily_scatter: f.enough ? f.clear : null,
+            groups: f.groups.map((g) => ({ group: g.label, days: g.days, average: g.mean })),
+            summary: f.summary,
+            how_it_was_calculated: f.basis,
+          })),
+          good_and_bad_days: {
+            good_days: goodBad.goodDays,
+            bad_days: goodBad.badDays,
+            enough: goodBad.enough,
+            ...(goodBad.enough
+              ? {
+                  averages: goodBad.rows.map((r) => ({
+                    what: r.label,
+                    unit: r.unit === "時" ? "時（24 時間表記、21.5 は 21:30）" : r.unit,
+                    good_days: r.good,
+                    bad_days: r.bad,
+                  })),
+                }
+              : {}),
+            how_it_was_calculated: goodBad.basis,
+          },
+          screen: "/analysis/cross",
+        },
+        source: `記録どうしの関係 ${span(period)}`,
       };
     },
   ),
