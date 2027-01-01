@@ -5,6 +5,7 @@ import { Columns2, ImagePlus, X } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/sheet";
+import { inOrder } from "@/lib/ai/pose-compare";
 import { daysApart, filterPhotos, usedValues, type PosePhoto } from "@/lib/poses";
 import { todayISO } from "@/lib/prep";
 import { usePosePhotos, useSignedUrls } from "@/lib/queries/photos";
@@ -50,11 +51,8 @@ export function AlbumScreen() {
   const shown = useMemo(() => filterPhotos(all, { pose, tag }), [all, pose, tag]);
   const urls = useSignedUrls(shown.map((p) => p.path));
   const url = (p: PosePhoto) => urls.data?.[p.path];
-  // Earlier first. The list is newest first, so on the same day the later entry came earlier.
-  const pair = all
-    .filter((p) => picked.includes(p.id))
-    .reverse()
-    .sort((a, b) => a.taken_on.localeCompare(b.taken_on));
+  const chosen = all.filter((p) => picked.includes(p.id));
+  const pair = chosen.length === 2 ? inOrder(chosen[0]!, chosen[1]!) : null;
 
   function choose(f: File | undefined) {
     if (!f) return;
@@ -208,11 +206,11 @@ export function AlbumScreen() {
         </div>
       </div>
 
-      {comparing && pair.length === 2 && (
+      {comparing && pair && (
         <Sheet title="比べる" onClose={() => setPicked([])}>
           <div className="flex flex-1 flex-col gap-2 overflow-y-auto pb-6">
             <p className="text-muted text-sm">
-              <span className="num">{daysApart(pair[0]!.taken_on, pair[1]!.taken_on)}</span>
+              <span className="num">{daysApart(pair[0].taken_on, pair[1].taken_on)}</span>
             </p>
             <div className="grid grid-cols-2 gap-1.5">
               {pair.map((p) => (
@@ -229,7 +227,7 @@ export function AlbumScreen() {
                 </figure>
               ))}
             </div>
-            <PoseCompare key={pair.map((p) => p.id).join()} before={pair[0]!} after={pair[1]!} />
+            <PoseCompare key={pair.map((p) => p.id).join()} before={pair[0]} after={pair[1]} />
           </div>
         </Sheet>
       )}

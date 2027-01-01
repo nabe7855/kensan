@@ -114,11 +114,14 @@ export function conditionNote(r: Pick<PoseResult, "differing" | "unclear">): str
   return "撮り方はおおむねそろっています。それでも、写真の見え方は光や張りで日ごとに変わります";
 }
 
-type Shot = { id: string; pose: string; taken_on: string; created_at?: string };
+type Shot = { id: string; pose: string; taken_on: string; created_at: string };
 
-/** The two photos in the order they were taken; the order on the same day is when they were added. */
+/**
+ * The two photos in the order they were taken; on the same day, the order they were added. The
+ * screen and the server both use this, so "before" means the same photo on each side.
+ */
 export function inOrder<T extends Shot>(a: T, b: T): [T, T] {
-  const at = (s: Shot) => `${s.taken_on} ${s.created_at ?? ""}`;
+  const at = (s: Shot) => `${s.taken_on} ${s.created_at} ${s.id}`;
   return at(a) <= at(b) ? [a, b] : [b, a];
 }
 

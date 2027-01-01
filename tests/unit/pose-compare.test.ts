@@ -76,6 +76,10 @@ describe("pose comparison", () => {
     const c = { ...a, id: "c", created_at: "2026-12-30T09:00" };
     expect(inOrder(b, a).map((p) => p.id)).toEqual(["a", "b"]);
     expect(inOrder(c, a).map((p) => p.id)).toEqual(["a", "c"]);
+    // b's date was edited to match a's: it was added first, so it comes first whichever way round.
+    const edited = { ...b, taken_on: a.taken_on };
+    expect(inOrder(a, edited).map((p) => p.id)).toEqual(["b", "a"]);
+    expect(inOrder(edited, a).map((p) => p.id)).toEqual(["b", "a"]);
   });
 
   it("counts someone as under 18 through the year they turn 18", () => {
