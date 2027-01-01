@@ -187,6 +187,10 @@ const records = {
       reflection: "背中の広がりが課題",
     },
   ],
+  healthDays: async () => [
+    { date: "2026-11-24", steps: 8000, sleep_min: 420, active_kcal: null },
+    { date: "2026-11-26", steps: 10000, sleep_min: null, active_kcal: 500 },
+  ],
   seasonPhases: async () => [
     { kind: "recover", start_date: "2026-11-16", end_date: "2026-12-20", note: null },
     { kind: "bulk", start_date: "2026-12-21", end_date: "2027-03-31", note: "週 +0.25%" },
@@ -346,6 +350,23 @@ describe("coach lookups", () => {
     expect(d.daily[1]).toMatchObject({ weighed_at: "07:30", mood: null });
   });
 
+  it("adds what the phone measured beside the check-ins, without mixing the two", async () => {
+    const d = await call("get_condition", { from: "2026-11-24", to: today });
+    expect(d.apple_health).toMatchObject({
+      days: 2,
+      steps_avg: 9000,
+      sleep_hours_avg: 7,
+      active_kcal_avg: 500,
+    });
+    expect(d.apple_health.daily[0]).toEqual({
+      date: "2026-11-24",
+      steps: 8000,
+      sleep_hours: 7,
+      active_kcal: null,
+    });
+    expect(d.average.sleep_avg).not.toBe(7);
+  });
+
   it("睡眠とトレーニング: too few days is said, not dressed up as a tendency", async () => {
     const d = await call("get_sleep_and_training", { from: "2026-11-01", to: today });
     expect(d.enough_to_see_a_tendency).toBe(false);
@@ -501,6 +522,7 @@ describe("records access", () => {
       r.contests(),
       r.seasonPhases(),
       r.contestRoutines(),
+      r.healthDays("2026-01-01", "2026-01-31"),
       r.routines(),
       r.mealSets(),
       r.fridge(),

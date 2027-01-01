@@ -344,12 +344,17 @@ export const TOOLS = [
   ),
   tool(
     "get_condition",
-    "体重（測った時刻つき）・空腹・睡眠・気分・活力・性欲・便通・塩分の感覚・心拍・体温・痛み・メモ。31 日以内は日ごと、長い期間は週平均。",
+    "体重（測った時刻つき）・空腹・睡眠・気分・活力・性欲・便通・塩分の感覚・心拍・体温・痛み・メモ。本人の iPhone（Apple Health）から届いていれば、歩数・睡眠時間・消費カロリーも。31 日以内は日ごと、長い期間は週平均。",
     z.object({ from: DateStr, to: DateStr }),
     async ({ from, to }, { records, today }) => {
       const period = periodOf(from, to, 366);
+      const [rows, health] = await Promise.all([
+        records.checkins(period.from, period.to),
+        // Most people send nothing from a phone; the report is the same without it.
+        records.healthDays(period.from, period.to).catch(() => []),
+      ]);
       return {
-        data: conditionReport(await records.checkins(period.from, period.to), period, today),
+        data: conditionReport(rows, period, today, health),
         source: `体重・体調 ${span(period)}`,
       };
     },

@@ -450,6 +450,34 @@ export type Database = {
         }
         Relationships: []
       }
+      device_keys: {
+        Row: {
+          created_at: string
+          id: string
+          key_hash: string
+          label: string
+          last_used_at: string | null
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          key_hash: string
+          label: string
+          last_used_at?: string | null
+          user_id?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          key_hash?: string
+          label?: string
+          last_used_at?: string | null
+          user_id?: string
+        }
+        Relationships: []
+      }
       exercise_notes: {
         Row: {
           created_at: string
@@ -639,6 +667,40 @@ export type Database = {
           name?: string
           updated_at?: string
           user_id?: string
+        }
+        Relationships: []
+      }
+      health_days: {
+        Row: {
+          active_kcal: number | null
+          date: string
+          received_at: string
+          rhr: number | null
+          sleep_min: number | null
+          steps: number | null
+          user_id: string
+          weight_kg: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          active_kcal?: number | null
+          date: string
+          received_at?: string
+          rhr?: number | null
+          sleep_min?: number | null
+          steps?: number | null
+          user_id: string
+          weight_kg?: number | null
+        }
+        Update: {
+          active_kcal?: number | null
+          date?: string
+          received_at?: string
+          rhr?: number | null
+          sleep_min?: number | null
+          steps?: number | null
+          user_id?: string
+          weight_kg?: number | null
         }
         Relationships: []
       }
@@ -1434,6 +1496,10 @@ export type Database = {
           model: string
           output_tokens: number
         }[]
+      }
+      ingest_health: {
+        Args: { p_data: Json; p_date: string; p_key: string }
+        Returns: Json
       }
     }
     Enums: {
