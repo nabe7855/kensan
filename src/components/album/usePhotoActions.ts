@@ -32,7 +32,13 @@ export async function compress(
   throw new Error("encode failed");
 }
 
-export type PhotoMeta = { taken_on: string; pose: string; tags: string[]; note: string | null };
+export type PhotoMeta = {
+  taken_on: string;
+  pose: string;
+  tags: string[];
+  note: string | null;
+  setup: string | null;
+};
 
 /** Upload, edit and delete posing photos. Needs a connection (files are not queued offline). */
 export function usePhotoActions() {

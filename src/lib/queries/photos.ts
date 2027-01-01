@@ -8,8 +8,8 @@ export const BUCKET = "pose-photos";
 const URL_TTL_SEC = 60 * 60;
 
 export const photoKeys = {
-  // "2": lists kept on the device before photos had created_at are not reused.
-  all: ["pose-photos", "2"] as const,
+  // Raise the number when a column is added: lists kept on the device don't have it.
+  all: ["pose-photos", "3"] as const,
   urls: (paths: string[]) => ["pose-photo-urls", ...paths] as const,
 };
 
@@ -19,7 +19,7 @@ export function usePosePhotos() {
     queryFn: async (): Promise<PosePhoto[]> => {
       const { data, error } = await getSupabase()
         .from("pose_photos")
-        .select("id, taken_on, pose, tags, note, path, width, height, created_at")
+        .select("id, taken_on, pose, tags, note, setup, path, width, height, created_at")
         .order("taken_on", { ascending: false })
         .order("created_at", { ascending: false });
       if (error) throw error;
