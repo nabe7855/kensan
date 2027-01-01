@@ -979,6 +979,49 @@ export type Database = {
           },
         ]
       }
+      pose_comparisons: {
+        Row: {
+          after_id: string
+          before_id: string
+          created_at: string
+          id: string
+          result: NonNullable<Json>
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          after_id: string
+          before_id: string
+          created_at?: string
+          id?: string
+          result: NonNullable<Json>
+          user_id?: string
+        }
+        Update: {
+          after_id?: string
+          before_id?: string
+          created_at?: string
+          id?: string
+          result?: NonNullable<Json>
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pose_comparisons_after_fkey"
+            columns: ["after_id", "user_id"]
+            isOneToOne: false
+            referencedRelation: "pose_photos"
+            referencedColumns: ["id", "user_id"]
+          },
+          {
+            foreignKeyName: "pose_comparisons_before_fkey"
+            columns: ["before_id", "user_id"]
+            isOneToOne: false
+            referencedRelation: "pose_photos"
+            referencedColumns: ["id", "user_id"]
+          },
+        ]
+      }
       pose_photos: {
         Row: {
           created_at: string
@@ -1086,6 +1129,7 @@ export type Database = {
           muted_exercises: string[]
           onboarded_at: string | null
           plateau_alerts: boolean
+          pose_ai_consented_at: string | null
           sex: string | null
           show_rir: boolean
           track_libido: boolean
@@ -1106,6 +1150,7 @@ export type Database = {
           muted_exercises?: string[]
           onboarded_at?: string | null
           plateau_alerts?: boolean
+          pose_ai_consented_at?: string | null
           sex?: string | null
           show_rir?: boolean
           track_libido?: boolean
@@ -1125,6 +1170,7 @@ export type Database = {
           muted_exercises?: string[]
           onboarded_at?: string | null
           plateau_alerts?: boolean
+          pose_ai_consented_at?: string | null
           sex?: string | null
           show_rir?: boolean
           track_libido?: boolean
