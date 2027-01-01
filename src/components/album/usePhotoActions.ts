@@ -50,13 +50,13 @@ export function usePhotoActions() {
         .upload(path, blob, { contentType: type, upsert: false });
       if (up.error) throw up.error;
       const row = { id, user_id: userId, path, width, height, ...meta };
-      const ins = await supabase.from("pose_photos").insert(row);
+      const ins = await supabase.from("pose_photos").insert(row).select("created_at").single();
       if (ins.error) {
         await supabase.storage.from(BUCKET).remove([path]);
         throw ins.error;
       }
       queryClient.setQueryData<PosePhoto[]>(photoKeys.all, (list = []) => [
-        { id, path, width, height, ...meta },
+        { id, path, width, height, created_at: ins.data.created_at, ...meta },
         ...list,
       ]);
     },

@@ -25,6 +25,7 @@ export type PosePhoto = {
   path: string;
   width: number | null;
   height: number | null;
+  created_at: string;
 };
 
 const MAX_TAGS = 10;
