@@ -6,7 +6,7 @@ const PRICES = {
 
 export type AiModel = keyof typeof PRICES;
 
-export type AiFeature = "label" | "checkin" | "chat" | "peak" | "meal_photo";
+export type AiFeature = "label" | "checkin" | "chat" | "peak" | "meal_photo" | "pose_compare";
 
 /**
  * Which model each feature uses. Haiku first everywhere; move a feature up to Sonnet only
@@ -18,6 +18,7 @@ export const MODELS: Record<AiFeature, AiModel> = {
   chat: "claude-haiku-5-5",
   peak: "claude-haiku-5-5",
   meal_photo: "claude-haiku-5-5",
+  pose_compare: "claude-haiku-5-5",
 };
 
 export const FEATURE_LABELS: Record<AiFeature, string> = {
@@ -26,6 +27,7 @@ export const FEATURE_LABELS: Record<AiFeature, string> = {
   chat: "AI コーチ",
   peak: "大会前の確認",
   meal_photo: "食事写真の読み取り",
+  pose_compare: "ポーズ写真の比較",
 };
 
 export const LABEL_MODEL = MODELS.label;

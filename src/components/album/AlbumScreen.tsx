@@ -10,6 +10,7 @@ import { todayISO } from "@/lib/prep";
 import { usePosePhotos, useSignedUrls } from "@/lib/queries/photos";
 import { cn } from "@/lib/utils";
 import { PhotoForm } from "./PhotoForm";
+import { PoseCompare } from "./PoseCompare";
 import { usePhotoActions } from "./usePhotoActions";
 
 const md = (d: string) => d.replaceAll("-", ".");
@@ -49,7 +50,11 @@ export function AlbumScreen() {
   const shown = useMemo(() => filterPhotos(all, { pose, tag }), [all, pose, tag]);
   const urls = useSignedUrls(shown.map((p) => p.path));
   const url = (p: PosePhoto) => urls.data?.[p.path];
-  const pair = picked.map((id) => all.find((p) => p.id === id)).filter(Boolean) as PosePhoto[];
+  // Earlier first. The list is newest first, so on the same day the later entry came earlier.
+  const pair = all
+    .filter((p) => picked.includes(p.id))
+    .reverse()
+    .sort((a, b) => a.taken_on.localeCompare(b.taken_on));
 
   function choose(f: File | undefined) {
     if (!f) return;
@@ -210,22 +215,21 @@ export function AlbumScreen() {
               <span className="num">{daysApart(pair[0]!.taken_on, pair[1]!.taken_on)}</span>
             </p>
             <div className="grid grid-cols-2 gap-1.5">
-              {[...pair]
-                .sort((a, b) => a.taken_on.localeCompare(b.taken_on))
-                .map((p) => (
-                  <figure key={p.id} className="flex flex-col gap-1">
-                    <Photo
-                      url={url(p)}
-                      alt={`${md(p.taken_on)} ${p.pose}`}
-                      className="aspect-[3/4] w-full rounded-md"
-                    />
-                    <figcaption className="flex flex-col">
-                      <span className="num text-sm">{md(p.taken_on)}</span>
-                      <span className="text-muted text-xs">{p.pose}</span>
-                    </figcaption>
-                  </figure>
-                ))}
+              {pair.map((p) => (
+                <figure key={p.id} className="flex flex-col gap-1">
+                  <Photo
+                    url={url(p)}
+                    alt={`${md(p.taken_on)} ${p.pose}`}
+                    className="aspect-[3/4] w-full rounded-md"
+                  />
+                  <figcaption className="flex flex-col">
+                    <span className="num text-sm">{md(p.taken_on)}</span>
+                    <span className="text-muted text-xs">{p.pose}</span>
+                  </figcaption>
+                </figure>
+              ))}
             </div>
+            <PoseCompare key={pair.map((p) => p.id).join()} before={pair[0]!} after={pair[1]!} />
           </div>
         </Sheet>
       )}
