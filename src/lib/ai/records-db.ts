@@ -204,6 +204,18 @@ export function recordsFor(supabase: Supabase, userId: string) {
           .order("date"),
       ),
 
+    /** What the person's phone measured (Apple Health), by day. */
+    healthDays: (from: string, to: string) =>
+      one<HealthDayRow[]>(
+        supabase
+          .from("health_days")
+          .select("date, steps, sleep_min, active_kcal")
+          .eq("user_id", userId)
+          .gte("date", from)
+          .lte("date", to)
+          .order("date"),
+      ),
+
     /** The person's pre-contest routine items, shared by every contest. */
     contestRoutines: () =>
       one<{ title: string; days_before: number; daily: boolean }[]>(
@@ -403,6 +415,13 @@ export type PrepRow = {
   weekly_rate_pct: number;
   why_text: string | null;
 };
+export type HealthDayRow = {
+  date: string;
+  steps: number | null;
+  sleep_min: number | null;
+  active_kcal: number | null;
+};
+
 export type ContestRow = {
   id: string;
   name: string;

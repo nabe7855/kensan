@@ -50,6 +50,13 @@ export default async function SettingsPage() {
       </section>
 
       <section className="flex flex-col gap-2">
+        <h2 className="text-muted text-xs">連携</h2>
+        <Button asChild variant="secondary">
+          <Link href="/settings/health">Apple Health 連携（iPhone）</Link>
+        </Button>
+      </section>
+
+      <section className="flex flex-col gap-2">
         <h2 className="text-muted text-xs">AI</h2>
         <AiSettings />
         <Button asChild variant="secondary">

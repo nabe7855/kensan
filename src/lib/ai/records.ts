@@ -534,7 +534,18 @@ const conditionStats = (rows: ConditionRow[]) => {
 };
 
 /** Daily rows for up to a month; longer periods come as weekly averages only. */
-export function conditionReport(rows: ConditionRow[], period: Period, today: string) {
+export function conditionReport(
+  rows: ConditionRow[],
+  period: Period,
+  today: string,
+  health: {
+    date: string;
+    steps: number | null;
+    sleep_min: number | null;
+    active_kcal: number | null;
+  }[] = [],
+) {
+  const measured = health.filter((h) => h.date >= period.from && h.date <= period.to);
   const inside = rows
     .filter((r) => r.date >= period.from && r.date <= period.to)
     .sort((a, b) => a.date.localeCompare(b.date));
@@ -571,6 +582,32 @@ export function conditionReport(rows: ConditionRow[], period: Period, today: str
           note: r.note?.slice(0, 200) ?? null,
         }))
       : "31 日を超えるため週平均のみ",
+    ...(measured.length
+      ? {
+          // Sent from the person's phone. `sleep` above is how they rated it, 1 to 5.
+          apple_health: {
+            meaning: "本人の iPhone（Apple Health）から届いた計測値。睡眠の 1〜5 の評価とは別",
+            days: measured.length,
+            steps_avg: avg(measured.flatMap((h) => (h.steps != null ? [h.steps] : []))),
+            sleep_hours_avg: avg(
+              measured.flatMap((h) => (h.sleep_min != null ? [h.sleep_min / 60] : [])),
+            ),
+            active_kcal_avg: avg(
+              measured.flatMap((h) => (h.active_kcal != null ? [h.active_kcal] : [])),
+            ),
+            ...(daily
+              ? {
+                  daily: measured.map((h) => ({
+                    date: h.date,
+                    steps: h.steps,
+                    sleep_hours: h.sleep_min != null ? Math.round(h.sleep_min / 6) / 10 : null,
+                    active_kcal: h.active_kcal,
+                  })),
+                }
+              : {}),
+          },
+        }
+      : {}),
     link: "/weight",
   };
 }

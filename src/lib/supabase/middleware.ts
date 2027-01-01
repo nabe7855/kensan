@@ -3,7 +3,8 @@ import { NextResponse, type NextRequest } from "next/server";
 import type { Database } from "@/types/database";
 import { supabaseEnv } from "./env";
 
-const PUBLIC_PATHS = ["/login", "/auth"];
+// /api/health has no session: a phone sends it with the person's key, checked in the database.
+const PUBLIC_PATHS = ["/login", "/auth", "/api/health"];
 
 export async function updateSession(request: NextRequest) {
   let response = NextResponse.next({ request });
