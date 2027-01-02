@@ -52,6 +52,20 @@ export function playChime(): void {
   });
 }
 
+/** One short tone, for a countdown. */
+export function playBeep(): void {
+  if (!ctx) return;
+  const start = ctx.currentTime + 0.01;
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.frequency.value = 1000;
+  gain.gain.setValueAtTime(0.5, start);
+  gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.12);
+  osc.connect(gain).connect(ctx.destination);
+  osc.start(start);
+  osc.stop(start + 0.14);
+}
+
 /** iPhone browsers have no vibration API. */
 export const canVibrate = () => typeof navigator !== "undefined" && "vibrate" in navigator;
 

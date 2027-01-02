@@ -1,16 +1,18 @@
 "use client";
 
 /* eslint-disable @next/next/no-img-element -- private, short-lived signed URLs */
-import { Columns2, ImagePlus, X } from "lucide-react";
+import { Camera, Columns2, ImagePlus, X } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/sheet";
 import { inOrder } from "@/lib/ai/pose-compare";
 import { daysApart, filterPhotos, usedValues, type PosePhoto } from "@/lib/poses";
+import { lastSetup, startPose } from "@/lib/pose-camera";
 import { todayISO } from "@/lib/prep";
 import { usePosePhotos, useSignedUrls } from "@/lib/queries/photos";
 import { cn } from "@/lib/utils";
 import { PhotoForm } from "./PhotoForm";
+import { PoseCamera } from "./PoseCamera";
 import { PoseCompare } from "./PoseCompare";
 import { usePhotoActions } from "./usePhotoActions";
 
@@ -38,6 +40,9 @@ export function AlbumScreen() {
   const [pose, setPose] = useState<string | null>(null);
   const [tag, setTag] = useState<string | null>(null);
   const [file, setFile] = useState<File | null>(null);
+  const [camera, setCamera] = useState(false);
+  /** The pose of a photo just taken with the guide; null for one picked from the library. */
+  const [shotPose, setShotPose] = useState<string | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -54,9 +59,10 @@ export function AlbumScreen() {
   const chosen = all.filter((p) => picked.includes(p.id));
   const pair = chosen.length === 2 ? inOrder(chosen[0]!, chosen[1]!) : null;
 
-  function choose(f: File | undefined) {
+  function choose(f: File | undefined, taken: string | null = null) {
     if (!f) return;
     setError(null);
+    setShotPose(taken);
     setFile(f);
     setPreview(URL.createObjectURL(f));
   }
@@ -199,9 +205,14 @@ export function AlbumScreen() {
       <div className="kb-open:hidden fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-30">
         <div className="mx-auto max-w-[480px] px-4 pb-2">
           {!comparing && (
-            <Button size="lg" className="w-full" onClick={() => fileRef.current?.click()}>
-              <ImagePlus className="size-5" aria-hidden /> 写真を追加
-            </Button>
+            <div className="grid grid-cols-[auto_1fr] gap-2">
+              <Button size="lg" variant="secondary" onClick={() => fileRef.current?.click()}>
+                <ImagePlus className="size-5" aria-hidden /> 写真を選ぶ
+              </Button>
+              <Button size="lg" disabled={photos.isPending} onClick={() => setCamera(true)}>
+                <Camera className="size-5" aria-hidden /> ガイドつきで撮る
+              </Button>
+            </div>
           )}
         </div>
       </div>
@@ -232,19 +243,53 @@ export function AlbumScreen() {
         </Sheet>
       )}
 
+      {camera && (
+        <PoseCamera
+          photos={all}
+          initialPose={shotPose ?? startPose(pose, all)}
+          onClose={() => {
+            setCamera(false);
+            setShotPose(null);
+          }}
+          onShot={(f, p) => {
+            setCamera(false);
+            choose(f, p);
+          }}
+        />
+      )}
+
       {file && preview && (
-        <Sheet title="写真を追加" onClose={closeUpload}>
+        <Sheet
+          title="写真を追加"
+          onClose={() => {
+            closeUpload();
+            setShotPose(null);
+          }}
+        >
           <div className="flex flex-1 flex-col gap-4 overflow-y-auto pb-6">
             <img
               src={preview}
               alt="追加する写真"
               className="mx-auto max-h-64 rounded-md object-contain"
             />
+            {shotPose && (
+              <Button
+                variant="secondary"
+                disabled={busy}
+                onClick={() => {
+                  closeUpload();
+                  setCamera(true);
+                }}
+              >
+                撮り直す
+              </Button>
+            )}
             {error && <p className="text-warn text-sm">{error}</p>}
             <PhotoForm
               initial={{
                 taken_on: today,
-                pose: pose ?? "フロント",
+                pose: shotPose ?? pose ?? "フロント",
+                setup: shotPose ? lastSetup(all, shotPose) : null,
                 tags: tag ? [tag] : [],
                 note: null,
               }}
@@ -258,6 +303,7 @@ export function AlbumScreen() {
                 try {
                   await actions.upload(file, meta);
                   closeUpload();
+                  setShotPose(null);
                 } catch {
                   setError(
                     navigator.onLine
@@ -306,6 +352,12 @@ export function AlbumScreen() {
                 {error && <p className="text-warn text-sm">{error}</p>}
                 {viewing.tags.length > 0 && (
                   <p className="text-muted text-sm">{viewing.tags.map((t) => `#${t}`).join(" ")}</p>
+                )}
+                {viewing.setup && (
+                  <p className="text-sm leading-relaxed">
+                    <span className="text-muted block text-xs">撮り方</span>
+                    {viewing.setup}
+                  </p>
                 )}
                 {viewing.note && <p className="text-sm leading-relaxed">{viewing.note}</p>}
                 <div className="grid grid-cols-2 gap-2">

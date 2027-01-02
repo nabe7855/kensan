@@ -35,6 +35,7 @@ export function PhotoForm({
   const [tags, setTags] = useState<string[]>(initial.tags);
   const [tagInput, setTagInput] = useState("");
   const [note, setNote] = useState(initial.note ?? "");
+  const [setup, setSetup] = useState(initial.setup ?? "");
 
   const finalPose = custom.trim() || pose;
   const allTags = parseTags([...tags, tagInput].join(" "));
@@ -49,7 +50,13 @@ export function PhotoForm({
       onSubmit={(e) => {
         e.preventDefault();
         if (!finalPose) return;
-        onSubmit({ taken_on: date, pose: finalPose, tags: allTags, note: note.trim() || null });
+        onSubmit({
+          taken_on: date,
+          pose: finalPose,
+          tags: allTags,
+          note: note.trim() || null,
+          setup: setup.trim() || null,
+        });
       }}
     >
       <label className="surface flex h-14 items-center justify-between gap-4 px-4">
@@ -125,6 +132,21 @@ export function PhotoForm({
           <p className="text-muted text-xs">{allTags.map((t) => `#${t}`).join(" ")}</p>
         )}
       </fieldset>
+
+      <label className="flex flex-col gap-1">
+        <span className="text-sm font-bold">撮り方</span>
+        <span className="text-muted text-xs leading-relaxed">
+          次に撮る前に表示します。条件がそろうと、体の変化を見比べやすくなるためです
+        </span>
+        <textarea
+          maxLength={200}
+          value={setup}
+          onChange={(e) => setSetup(e.target.value)}
+          placeholder="例：洗面所、天井の照明、スマホは腰の高さ、3 歩離れる"
+          rows={2}
+          className="border-border text-fg placeholder:text-ghost rounded-md border bg-transparent px-3 py-2 text-base focus:outline-none"
+        />
+      </label>
 
       <textarea
         maxLength={300}

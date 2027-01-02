@@ -22,6 +22,8 @@ export type PosePhoto = {
   pose: string;
   tags: string[];
   note: string | null;
+  /** Place, light, phone height and distance, shown before the next photo. */
+  setup: string | null;
   path: string;
   width: number | null;
   height: number | null;
