@@ -1030,6 +1030,7 @@ export type Database = {
           note: string | null
           path: string
           pose: string
+          setup: string | null
           tags: string[]
           taken_on: string
           updated_at: string
@@ -1044,6 +1045,7 @@ export type Database = {
           note?: string | null
           path: string
           pose: string
+          setup?: string | null
           tags?: string[]
           taken_on: string
           updated_at?: string
@@ -1057,6 +1059,7 @@ export type Database = {
           note?: string | null
           path?: string
           pose?: string
+          setup?: string | null
           tags?: string[]
           taken_on?: string
           updated_at?: string
